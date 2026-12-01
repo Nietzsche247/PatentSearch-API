@@ -1,9 +1,45 @@
     /* the rules every page shares (base.html); a page adds its own in its css block, with tokens only */
     * { box-sizing: border-box; }
     .pr-header, .pr-main, .pr-footer { max-width: var(--maxw); margin: 0 auto; padding: 0 var(--s-3); }
-    .pr-header { padding-top: var(--s-4); padding-bottom: var(--s-3); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: baseline; }
-    .pr-name { font-size: var(--t-lg); font-weight: 600; color: var(--fg); text-decoration: none; }
-    .pr-asof { margin: 0; color: var(--muted); font-size: var(--t-sm); }
+    /* release AK: the shared header of the re-skin canvas (2026-11-05, the Home build note): the logo lockup (one SVG, its text
+       outlined, 28px mark, 8px gap, 20px wordmark), the provenance line in its short form, the patent number box, the nav and
+       the free key button, in that order, 1200px wide; below 720px the nav folds to a menu button beside the lockup, then the
+       box, then the provenance line (the Phone build note) */
+    .pr-header { max-width: 1200px; padding: 12px 24px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+    .pr-name { display: inline-flex; align-items: center; color: var(--fg); text-decoration: none; }
+    .pr-lockup { display: block; height: 28px; width: auto; }
+    .pr-lockup-ink { fill: var(--fg); }
+    .pr-lockup-action { fill: var(--accent); }
+    .pr-asof { margin: 0; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; }
+    .pr-nav, .pr-nav-menu { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 15px; }
+    .pr-nav a, .pr-nav-menu a { color: var(--fg); text-decoration: none; padding: 8px 10px; border-radius: 4px; }
+    .pr-nav a:hover, .pr-nav-menu a:hover { background: var(--surface); color: var(--fg); }
+    .pr-nav a.pr-key, .pr-nav-menu a.pr-key { background: var(--accent); color: var(--accent-fg); font-weight: 600; padding: 9px 14px; margin-left: 6px; }
+    .pr-menu { display: none; }
+    .pr-menu summary { list-style: none; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .pr-menu summary::-webkit-details-marker { display: none; }
+    .pr-menu summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    /* release AK: the patent number box (_lookup.html), to the re-skin canvas of 2026-11-05: after the provenance line and pushed to
+       the right, flex 1 1 260px up to 360px; the input in the monospace face at 14px, 9px 12px, a 1px rule, paper, ink; the Open
+       button at 14px, 9px 14px, on surface with the same rule, at least 44px high; the label kept for screen readers only. Below
+       720px the box takes its own line under the name, before the provenance line (the Phone build note). Tokens only. */
+    .pr-lookup { display: flex; margin-left: auto; flex: 1 1 260px; max-width: 360px; align-self: center; }
+    .pr-lookup-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .pr-lookup-input { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 14px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 4px 0 0 4px; color: var(--fg); background: var(--bg); }
+    .pr-lookup-open { font: inherit; font-size: 14px; padding: 9px 14px; border: 1px solid var(--border); border-left: 0; border-radius: 0 4px 4px 0; background: var(--surface); color: var(--fg); cursor: pointer; min-height: 44px; }
+    .pr-lookup-input:focus-visible, .pr-lookup-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    @media (max-width: 719px) {
+      .pr-header { padding: 10px 16px; gap: 8px; }
+      .pr-nav { display: none; }
+      .pr-menu { display: block; position: relative; margin-left: auto; }
+      .pr-menu[open] .pr-nav-menu { position: absolute; right: 0; top: 50px; z-index: 10; min-width: 220px; flex-direction: column; align-items: stretch; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+      .pr-nav-menu a { padding: 10px 12px; }
+      .pr-nav-menu a.pr-key { margin: 4px 0 0; text-align: center; }
+      .pr-lookup { order: 1; flex: 1 1 100%; max-width: none; margin-left: 0; }
+      .pr-asof { order: 2; font-size: 11px; }
+      .pr-lookup-input { padding: 9px 10px; }
+      .pr-lookup-open { padding: 9px 12px; }
+    }
     .pr-main { padding-top: var(--s-4); padding-bottom: var(--s-5); }
     .pr-footer { border-top: 1px solid var(--border); padding-top: var(--s-3); padding-bottom: var(--s-4); color: var(--muted); font-size: var(--t-sm); }
     .pr-footer p { margin: 0 0 var(--s-2); }
@@ -14,6 +50,7 @@
     h2 { font-size: var(--t-lg); margin: 0 0 var(--s-2); }
     p { margin: 0 0 var(--s-3); }
     a { color: var(--accent); }
+    a:hover { color: var(--accent-hover); }
     a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     code, pre { font-family: var(--mono); font-size: var(--t-sm); }
     ul, ol { padding-left: var(--s-4); margin: 0 0 var(--s-3); }
@@ -22,3 +59,18 @@
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s-3); margin-bottom: var(--s-4); }
     .pr-scroll { overflow-x: auto; margin-bottom: var(--s-3); }
     .pr-scroll:focus-visible, [role=region][tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    /* release AK, the token sheet: tabular figures in monospace, the dense table variant (13px, 6px rows, 1px rules, no
+       striping), the neutral status chips (active ink on the chip fill with a rule, expired muted, lapsed the warn pair) and the
+       triage cells (every_independent ink on the chip fill with a solid rule, some_independent ink on surface, only_dependent
+       muted on surface with a dashed rule, absent muted). No red, no green. */
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .pr-dense { border-collapse: collapse; font-size: 13px; }
+    .pr-dense th, .pr-dense td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .pr-dense thead th { background: var(--surface); font-weight: 600; }
+    .chip { display: inline-block; font-family: var(--mono); font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 3px; background: var(--chip); color: var(--fg); border: 1px solid var(--border); }
+    .chip-expired_term, .chip-withdrawn, .chip-unknown { color: var(--muted); }
+    .chip-expired_fee_nonpayment { background: var(--warn-bg); color: var(--warn-fg); }
+    .tc-every_independent { background: var(--chip); color: var(--fg); border: 1px solid var(--border); }
+    .tc-some_independent { background: var(--surface); color: var(--fg); }
+    .tc-only_dependent { background: var(--surface); color: var(--muted); border: 1px dashed var(--border); }
+    .tc-absent { color: var(--muted); }

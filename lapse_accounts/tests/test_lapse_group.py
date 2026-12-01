@@ -387,7 +387,7 @@ def test_record_page_header_gives_the_build_facts_as_of(client, lapse_env, monke
     html = client.get("/p/8087108").content.decode("utf-8")
     rec_as_of = re.search(r'<dt>As of</dt><dd class="mono">(\d{4}-\d{2}-\d{2})</dd>', html).group(1)
     assert rec_as_of != "2026-11-10"
-    assert re.search(r'<p class="pr-asof">Data version [0-9.]+, as of 2026-11-10\. Free beta\.</p>', html)
+    assert re.search(r'<p class="pr-asof">Data [0-9.]+ · as of 2026-11-10( · API [0-9.]+)? · Free beta</p>', html)   # release AK: short form
     assert f"The USPTO record for US 8087108 as of {rec_as_of}:" in html and f"As of {rec_as_of}, the USPTO" in html
 
 

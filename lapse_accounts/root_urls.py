@@ -4,7 +4,7 @@ from django.urls import URLResolver, include, path, re_path
 
 from API import (lapse_brief, lapse_extract, lapse_filing, lapse_rules, lapse_structure, lapse_structure_counts,
                  lapse_structure_s1d, lapse_triage, lapse_views)
-from lapse_accounts import demo, filing_pages, legal, mail, public, site_pages, swagger, triage_page, waitlist
+from lapse_accounts import demo, filing_pages, legal, mail, public, question_pages, site_pages, swagger, triage_page, waitlist
 from pvapi.urls import urlpatterns as upstream_urlpatterns
 
 
@@ -96,6 +96,10 @@ urlpatterns = [
     re_path(r"^filing/rates\.json$", filing_pages.rates, name="filing-rates"),
     re_path(r"^filing/(?P<code>[a-z]{2,3})\.json$", filing_pages.twin, name="filing-twin"),
     re_path(r"^filing/(?P<code>[a-z]{2,3})/?$", filing_pages.country, name="filing-country"),
+    # release AK (1.28.0; lapse_accounts/question_pages.py): the question pages, from the patentref clone's lapse.question_pages;
+    # no key
+    re_path(r"^questions/?$", question_pages.index, name="questions"),
+    re_path(r"^questions/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)/?$", question_pages.page, name="question"),
     # release AH (1.25.0; lapse_accounts/public.py indexnow_file): the IndexNow key file at the site root, for the one key the
     # patentref clone's public/indexnow.txt names (a name of 32 lower-case hex characters, which matches none of the routes above)
     re_path(r"^(?P<key>[0-9a-f]{32})\.txt$", public.indexnow_file, name="indexnow-key"),

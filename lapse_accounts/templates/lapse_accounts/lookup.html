@@ -1,0 +1,13 @@
+{% extends "lapse_accounts/base.html" %}
+{% comment %}Release AK (1.28.0): what /p/?n= answers when the entry is not a patent number (400): the message, with the entry
+left in the header's box.{% endcomment %}
+{% block title %}Look up a US patent{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block css %}
+    .pr-lookup-msg { background: var(--warn-bg); color: var(--warn-fg); border-radius: var(--radius); padding: var(--s-2) var(--s-3); }
+{% endblock %}
+{% block body %}
+    <h1>Look up a US patent</h1>
+    <p class="pr-lookup-msg" id="pr-lookup-error" role="alert">{{ lookup_error }}</p>
+    <p>The box at the top of every page takes the number of a granted US patent: a utility patent (up to eight digits), a design patent (D), a plant patent (PP), a reissue (RE), a statutory invention registration (H) or a defensive publication (T). Published applications are not in this data. <a href="/docs/">PatentRef documentation</a></p>
+{% endblock %}

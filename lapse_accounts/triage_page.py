@@ -49,11 +49,12 @@ def _sha(text):
 
 
 def csp_for(html):
-    """The policy of one rendered page: its own inline style and script by hash, nothing else."""
+    """The policy of one rendered page: its own inline style and script by hash, nothing else. Release AK: form-action 'self'
+    (it was 'none'), since every page's header holds the patent number box, a GET form to this site's /p/."""
     styles = " ".join(_sha(s) for s in _STYLE.findall(html)) or "'none'"
     scripts = " ".join(_sha(s) for s in _SCRIPT.findall(html)) or "'none'"
     return "; ".join(["default-src 'none'", f"script-src {scripts}", f"style-src {styles}", "img-src 'self' data:",
-                      "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"])
+                      "connect-src 'self'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"])
 
 
 def _ctx(**extra):

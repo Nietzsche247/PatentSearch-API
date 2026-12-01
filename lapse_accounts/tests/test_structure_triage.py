@@ -633,12 +633,12 @@ def test_the_page_on_the_site_template_with_its_policy(client, env):
     assert r.status_code == 200 and r["Content-Type"] == "text/html; charset=utf-8" and r["Cache-Control"] == "public, max-age=300"
     html = r.content.decode("utf-8")
     assert '<html lang="en"' in html and "<title>Triage table | PatentRef</title>" in html and '<main class="pr-main" id="main">' in html
-    assert '<form id="tt-form" class="card">' in html and "Data version " + DATA_VERSION in html
+    assert '<form id="tt-form" class="card">' in html and '<p class="pr-asof">Data ' + DATA_VERSION in html   # release AK: the header's short form
     csp = r["Content-Security-Policy"]
     styles, scripts = _inline(html, "style"), _inline(html, "script")
     assert len(styles) == 1 and len(scripts) == 1
     assert csp == ("default-src 'none'; script-src " + _sha(scripts[0]) + "; style-src " + _sha(styles[0]) + "; img-src 'self' data:; "
-                   "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                   "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")   # release AK: 'self' for the header's patent number box (none of this page's fields has a name)
     assert " src=" not in html and "<link rel=\"stylesheet\"" not in html
     for field in ("tt-key", "tt-list", "tt-search", "tt-components", "tt-limit"):   # no field has a name, so none can reach an address
         tag = re.search(rf'<(?:input|textarea|select) id="{field}"[^>]*>', html).group(0)

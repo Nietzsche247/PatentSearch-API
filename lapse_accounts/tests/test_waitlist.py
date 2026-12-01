@@ -92,7 +92,8 @@ def test_the_page_has_one_form_with_the_three_choices_and_sets_no_cookie(client,
     r = client.get("/waitlist/")
     assert r.status_code == 200 and not r.cookies
     h = r.content.decode()
-    assert h.count("<form") == 1 and 'action="/waitlist/"' in h and 'name="email"' in h
+    body = h.split("</header>", 1)[1]   # release AK: the header holds the patent number box, the one form of every page
+    assert body.count("<form") == 1 and 'action="/waitlist/"' in body and 'name="email"' in body
     for key, name in waitlist.TOPICS.items():
         assert f'value="{key}"' in h and name in h
     assert ["Lapse alerts and lists", "Rules updates", "Registry opening"] == list(waitlist.TOPICS.values())
@@ -127,7 +128,7 @@ def test_double_opt_in(client, wl):
 def test_a_closed_waitlist_stores_nothing_before_the_policy_is_in_force(client, wl):
     (wl.legal / "privacy.md").write_text(POLICY_LATER, encoding="utf-8")
     g = client.get("/waitlist/")
-    assert g.status_code == 200 and b"opens on 2999-01-01" in g.content and b"<form" not in g.content
+    assert g.status_code == 200 and b"opens on 2999-01-01" in g.content and b"<form" not in g.content.split(b"</header>", 1)[1]   # release AK: past the header's box
     r = join(client, addr_mail())
     assert r.status_code == 403 and wl.sent == [] and rows(wl) == []
 

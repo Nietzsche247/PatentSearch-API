@@ -1,0 +1,9 @@
+{% comment %}Release AK (1.28.0): the patent number box in the header of every page (base.html), built to the re-skin canvas of
+2026-11-05 (build notes Home, Record and Phone: a GET form to /p/, one input with its label visually hidden, an Open button;
+on a record page the box holds the page's number). The copy is the canvas's word for word: the label "US patent number", the
+placeholder "US patent number, e.g. 10905426", the button "Open". lapse_accounts/site_pages.py record_index reads the entry: a
+patent number goes to /p/<patent_id>/, anything else gets a plain message. No script and no key.{% endcomment %}<form class="pr-lookup" action="/p/" method="get" role="search">
+      <label class="pr-lookup-label" for="pr-lookup-n">US patent number</label>
+      <input id="pr-lookup-n" class="pr-lookup-input" name="n" type="text" placeholder="US patent number, e.g. 10905426"{% if lookup_value %} value="{{ lookup_value }}"{% endif %} maxlength="40" autocomplete="off" spellcheck="false"{% if lookup_error %} aria-invalid="true" aria-describedby="pr-lookup-error"{% endif %}>
+      <button class="pr-lookup-open" type="submit">Open</button>
+    </form>

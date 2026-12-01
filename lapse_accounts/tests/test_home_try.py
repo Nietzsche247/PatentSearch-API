@@ -49,8 +49,9 @@ def text(r):
 
 def skeleton(h):
     assert h.count('class="pr-header"') == 1 and h.count('class="pr-footer"') == 1
-    assert '<html lang="en"' in h and re.search(r"<title>[^<]+ \| PatentRef</title>", h) and "<h1>" in h
-    assert '<main class="pr-main" id="main">' in h and "Data version " in h
+    assert '<html lang="en"' in h and re.search(r"<title>[^<]+ \| PatentRef</title>", h) and re.search(r"<h1[ >]", h)
+    # release AK: the header's provenance line in the canvas's short form (Data <version> · as of <date> · API <version> · Free beta)
+    assert '<main class="pr-main" id="main">' in h and re.search(r'<p class="pr-asof">Data [^ <]+( · as of [0-9-]+)?( · API [0-9.]+)? · Free beta</p>', h)
     for href in ("/docs/legal/terms", "/docs/legal/privacy", "/docs/legal/acceptable-use", "/docs/legal/dmca"):
         assert f'href="{href}"' in h, href
     for line in public.footer_lines():
@@ -62,31 +63,48 @@ def skeleton(h):
 # ---------------------------------------------------------------- the home page (spec 3)
 
 def test_home_page(client):
+    """Release AK: the home page re-skinned to the canvas (test_home_reskin.py checks it with the claims of the two patents it
+    draws; here, with the three-row search file of conftest.py, the claim excerpt and the triage table are left out, never typed in)."""
     r = client.get("/", HTTP_ACCEPT=BROWSER)
     assert r.status_code == 200 and r["Content-Type"] == "text/html; charset=utf-8" and "Location" not in r
     h = text(r)
     skeleton(h)
-    lead = re.search(r'<p class="lead">(.*?)</p>', h, re.S).group(1)
-    assert len(re.findall(r"[.] ", lead + " ")) == 2, lead   # two sentences
-    for words in ("PatentsView-compatible API", "US patents granted from 1976 on", "refreshed every week",
-                  "independent service and is not affiliated with the USPTO"):
-        assert words in lead, words
-    # the base URL in R and in Python, three lines each
-    blocks = re.findall(r"<pre><code>(.*?)</code></pre>", h, re.S)
-    assert len(blocks) == 2 and all(len(b.split("\n")) == 3 for b in blocks), blocks
-    r_code, py_code = (html.unescape(b) for b in blocks)
-    assert r_code.startswith("library(patentsview)\n") and 'PATENTSVIEW_API_KEY = "YOUR_KEY"' in r_code
-    assert 'assignInNamespace("get_base", function(endpoint) sprintf("https://patentref.io/api/v1/%s/", endpoint), ns = "patentsview")' in r_code
-    assert py_code.startswith("import requests\n") and 'BASE = "https://patentref.io/api/v1/"' in py_code and '{"X-Api-Key": "YOUR_KEY"}' in py_code
-    # the free key button and the links
-    assert '<a class="button" href="/api/v1/meta/signup/">Get a free key</a>' in h
-    for href in ("/docs/", "/try/", "/api/v1/meta/status/", "/docs/snapshot.html", "/waitlist/"):
+    assert '<h1 class="hm-h1">US patent data as an API, with every claim split into its parts.</h1>' in h
+    sub = re.search(r'<p class="hm-sub">(.*?)</p>', h, re.S).group(1)
+    assert sub.startswith("PatentsView-compatible. Grants from 1976 to ") and sub.endswith(
+        ", the as-of date in the build facts, refreshed from USPTO releases. Each claim comes back as preamble, transition and "
+        "elements, each part with its character offsets in the text as printed. An independent service, not affiliated with the USPTO.")
+    # the four code samples, each under its name in the HTML (the script only makes them tabs)
+    panels = re.findall(r'<div class="hm-panel" id="hm-(\w+)"><h3>([^<]+)</h3><pre><code>(.*?)</code></pre>', h, re.S)
+    assert [(p[0], p[1]) for p in panels] == [("curl", "curl"), ("python", "Python"), ("r", "R"), ("mcp", "MCP")]
+    code = {p[0]: html.unescape(p[2]) for p in panels}
+    assert code["curl"].startswith('curl -s -G -H "X-Api-Key: $KEY" https://patentref.io/api/v1/patent/ \\\n')
+    assert 'BASE = "https://patentref.io/api/v1/"' in code["python"] and 'r = requests.get(BASE + "structure/claims/10905426/",' in code["python"]
+    assert code["r"].startswith("library(patentsview)\nSys.setenv(PATENTSVIEW_API_KEY = KEY)\n")
+    assert 'options(patentsview.base_url = "https://patentref.io")' in code["r"]
+    assert code["mcp"].startswith("pip install patentref-mcp\n")
+    assert '<a href="/docs/migration.html#r-package">Use the patentsview R package</a>' in h
+    # the five tiles, the trust strip, the three columns, the questions, the trust block
+    tiles = re.findall(r'<a class="hm-tile" href="([^"]+)"><strong>([^<]+)</strong><span>([^<]+)</span></a>', h)
+    assert [(t[0], t[1]) for t in tiles] == [("#pr-lookup-n", "Check your own patent"), ("/docs/migration.html", "Moving from PatentsView"),
+                                             ("/docs/structure.html", "Claim trees and briefs"), ("/docs/snapshot.html", "The data on Zenodo"),
+                                             ("/agents/", "For agents")]
+    assert '<p class="hm-trust">Patent data from PatentsView and the USPTO under CC BY 4.0 · Describes the text as printed; not legal advice' in h
+    for words in ("<h2 id=\"hm-not-h\">What PatentRef is not</h2>", "<h2 id=\"hm-lim-h\">Limits</h2>", "<h2 id=\"hm-chg-h\">Changes</h2>",
+                  "<h2 id=\"hm-q-h\">Questions</h2>", '<a href="/questions/">All questions</a>'):
+        assert words in h, words
+    assert re.search(r'<div class="hm-trustblock">\s*<p>Data version [^ ,<]+(, as of [0-9-]+)?', h)
+    assert 'id="hm-table"' not in h and 'id="hm-data"' not in h and '<p class="hm-lead">' not in h   # no data, no block
+    assert '<a class="pr-key" href="/api/v1/meta/signup/">Get a free key</a>' in h
+    for href in ("/docs/", "/try/", "/api/v1/meta/status/", "/docs/snapshot.html", "/agents/", "/p/12514139/"):
         assert f'href="{href}"' in h, href
-    assert '<a class="pr-name" href="/">PatentRef</a>' in h
-    # no script that runs, nothing to fill in: the one script element is release AE's schema.org data block (type
-    # application/ld+json), which a browser does not run
-    assert h.count("<script") == 1 and h.count('<script type="application/ld+json">') == 1
-    assert "<form" not in h and "<input" not in h
+    assert '<a class="pr-name" href="/" aria-label="PatentRef home">' in h
+    # one script that runs (the tabs, the copy button and the marks; allowed by its hash) and release AE's schema.org data block
+    assert h.count("<script>") == 1 and h.count('<script type="application/ld+json">') == 1 and h.count("<script") == 2
+    csp = r["Content-Security-Policy"]
+    assert "default-src 'none'" in csp and "script-src 'sha256-" in csp and "unsafe" not in csp and "form-action 'self'" in csp
+    # release AK: one form, the patent number box in the header (a GET to /p/ with one text field; test_lookup_questions.py); no other
+    assert h.count("<form") == 1 and '<form class="pr-lookup" action="/p/" method="get"' in h and h.count("<input") == 1
     assert r["Cache-Control"] == "public, max-age=300" and not r.cookies
 
 
@@ -110,9 +128,11 @@ def test_the_name_in_every_header_links_home(client):
     from pathlib import Path
 
     tpl = Path(demo.__file__).parent / "templates" / "lapse_accounts" / "base.html"
-    assert '<a class="pr-name" href="{% block home %}/{% endblock %}">PatentRef</a>' in tpl.read_text(encoding="utf-8")
-    assert '<a class="pr-name" href="/">PatentRef</a>' in text(client.get("/waitlist/"))
-    assert '<a class="pr-name" href="/api/v1/meta/status/">PatentRef</a>' in text(client.get("/api/v1/meta/status/"))   # its own
+    # release AK: the name is the canvas's lockup (one SVG, the words outlined to paths), named for screen readers by the link
+    lockup = '<a class="pr-name" href="{% block home %}/{% endblock %}" aria-label="PatentRef home">{% include "lapse_accounts/_lockup.svg" %}</a>'
+    assert lockup in tpl.read_text(encoding="utf-8")
+    assert '<a class="pr-name" href="/" aria-label="PatentRef home"><svg ' in text(client.get("/waitlist/"))
+    assert '<a class="pr-name" href="/api/v1/meta/status/" aria-label="PatentRef home"><svg ' in text(client.get("/api/v1/meta/status/"))   # its own
 
 
 # ---------------------------------------------------------------- the demo (spec 10)
@@ -127,9 +147,13 @@ def test_try_lists_only_the_fixed_requests(client):
         assert html.escape(e.curl()) in h, e.name
         assert f'href="/try/{e.name}/" rel="nofollow"' in h
         assert '-H "X-Api-Key: YOUR_KEY"' in e.curl() and "https://patentref.io" + e.path in e.curl()
-    # no free-form query: no form, no field, no script
+    # no free-form query: no form, no field, no script; release AK: the header's patent number box is the one form of every page,
+    # a GET to /p/ that opens a record page and runs no request of the demo
+    body = h.split("</header>", 1)[1]
     for tag in ("<form", "<input", "<textarea", "<select", "<script", "contenteditable"):
-        assert tag not in h, tag
+        assert tag not in body, tag
+    head = h.split("</header>", 1)[0]
+    assert head.count("<form") == 1 and '<form class="pr-lookup" action="/p/" method="get" role="search">' in head and head.count("<input") == 1
     assert client.get("/try").status_code == 200
     assert client.get("/try/?utm_source=hn").status_code == 200   # the index runs nothing, so a campaign code is harmless
 

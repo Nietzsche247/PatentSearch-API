@@ -6,9 +6,7 @@
     /* the record page's own rules (release AD, the re-skin of 2026-11-05): the number, title and identity, then the claims
        as a tree, then the status; a rail with the API links and their key note beside the main column from 1100 px, under
        it below that; tokens only, plus two page tones (the element rule and the chip fill) mapped for both schemes */
-    :root { --el-rule: #c9d6ee; --chip: #eef0f3; --serif: Charter, Georgia, "Times New Roman", serif; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --el-rule: #3a4a66; --chip: #22262d; } }
-    :root[data-theme="dark"] { --el-rule: #3a4a66; --chip: #22262d; }
+    /* release AK: the element rule, the chip fill and the serif come from _tokens.css (the token sheet), as do the chips' tones (_base.css) */
     .pr-header, .pr-main, .pr-footer { max-width: 1200px; }
     [hidden] { display: none !important; }
     .pr-footer p { max-width: 76ch; }
@@ -92,9 +90,6 @@
     .status-card > * { margin: 0; }
     .status { font-size: 17px; }
     .status-card dl { font-size: var(--t-sm); }
-    .chip { display: inline-block; font-family: var(--mono); font-size: var(--t-sm); font-weight: 600; padding: 2px 8px; border-radius: 3px; background: var(--chip); color: var(--fg); border: 1px solid var(--border); }
-    .chip-expired_term, .chip-withdrawn, .chip-unknown { color: var(--muted); }
-    .chip-expired_fee_nonpayment { background: var(--warn-bg); color: var(--warn-fg); }
     .pill { font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 6px; }
     .row-note { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
     .fact-note { font-size: 13px; color: var(--muted); }

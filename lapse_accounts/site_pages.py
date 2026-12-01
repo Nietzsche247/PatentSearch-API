@@ -14,11 +14,27 @@
                  version and the structure version are read when the page is made, never typed in; the limits are the Free
                  plan's.
   GET /p/        the record page's address without a patent number: a temporary redirect (302) to the docs. It answered 404.
+  GET /p/?n=     release AK (1.28.0): the patent number box in the header of every page (_lookup.html, base.html) sends its
+                 entry here: a patent number, written with or without a US prefix, commas, spaces, dots, hyphens or a kind
+                 code (10,000,364, US 10000364 B2, D912345, RE49000), answers a temporary redirect (302) to its record page,
+                 /p/<patent_id>/; anything else answers 400 with a plain message and the box again. Nothing is looked up:
+                 the record page itself answers 404 for a number the data does not hold.
 
 The Agents page carries one inline style and one inline script (the client tabs and the copy button); its
 Content-Security-Policy allows those two by their SHA-256, as on the triage page (triage_page.csp_for), and nothing from
 elsewhere. Without the script every install block is shown, each under its client's name.
+
+Release AK (PatentRef 1.28.0) brings the page to patentref-mcp 0.6.0 (on PyPI since 2026-11-28): the Run block is the 0.6.0
+README's, word for word (its new last line starts plan mode), an install panel for plan mode (the README's Claude Desktop
+config with "PATENTREF_MCP_MODE": "plan" added to env, as the README says), a section on the two modes (the 19 tools by
+default; with PATENTREF_MCP_MODE=plan, search_api and run_plan, a bounded plan of GET requests that the server itself sends:
+the plan is data, nothing in it runs), the tokens a session costs with the method the 0.6.0 README gives, and its note on the
+Code Mode clients (Cloudflare's Code Mode SDK and goose). The release it names is MCP_RELEASE; the kit refuses a deploy while
+PyPI's newest patentref-mcp is another release, so the page never names an older release as the newest.
 """
+import re
+import unicodedata
+
 from django.http import HttpResponse, HttpResponseRedirect
 from django.template.loader import render_to_string
 from django.views.decorators.csrf import csrf_exempt
@@ -33,21 +49,27 @@ PYPI_URL = "https://pypi.org/project/patentref-mcp/"   # release AH: the project
 REGISTRY_NAME = "io.github.patentref/patentref-mcp"
 REGISTRY_LISTED = "2026-11-05"   # the day the MCP Registry began to list the server (0.4.0's publishedAt, 2026-11-05T20:00:57Z)
 MCP_LICENSE = "MIT"              # PyPI's license_expression for 0.4.0, 0.4.1 and 0.5.0
-TOOLS_COUNT = 19                 # the tools of patentref-mcp 0.5.0 (15 in 0.4.0 and 0.4.1)
+TOOLS_COUNT = 19                 # the tools of patentref-mcp 0.5.0 and 0.6.0 in the default mode (15 in 0.4.0 and 0.4.1)
 S1D_TOOLS_FROM = "0.5.0"         # the release of patentref-mcp that adds the four S1-D tools
+MCP_RELEASE = "0.6.0"            # release AK: the release of patentref-mcp this page describes (PyPI's newest when AK was built)
+PLAN_FROM = "0.6.0"              # the release of patentref-mcp that adds plan mode
 
 # The README's lines, word for word (its Run block and its Claude Desktop config). The Claude Code and Cursor blocks follow
 # each client's own documented form with the same command and the same environment variable.
 RUN_BLOCK = ("pip install patentref-mcp\n"
              "export PATENTREF_API_KEY=...        # a key from https://patentref.io/api/v1/meta/signup/\n"
              "patentref-mcp                       # stdio, what most MCP clients start\n"
-             "patentref-mcp --http --port 8787    # streamable HTTP at http://127.0.0.1:8787/mcp")
+             "patentref-mcp --http --port 8787    # streamable HTTP at http://127.0.0.1:8787/mcp\n"
+             "PATENTREF_MCP_MODE=plan patentref-mcp    # plan mode: search_api and run_plan in place of the 19 tools")
 CONFIG_JSON = '{"mcpServers": {"patentref": {"command": "patentref-mcp", "env": {"PATENTREF_API_KEY": "..."}}}}'
+# release AK: the README's Claude Desktop config with the line it adds for plan mode (Add "PATENTREF_MCP_MODE": "plan" to env)
+PLAN_CONFIG_JSON = '{"mcpServers": {"patentref": {"command": "patentref-mcp", "env": {"PATENTREF_API_KEY": "...", "PATENTREF_MCP_MODE": "plan"}}}}'
 INSTALL = (
     ("ag-claude-desktop", "Claude Desktop", "pip install patentref-mcp\n\n# claude_desktop_config.json\n" + CONFIG_JSON),
     ("ag-claude-code", "Claude Code", "pip install patentref-mcp\nclaude mcp add patentref -e PATENTREF_API_KEY=... -- patentref-mcp"),
     ("ag-cursor", "Cursor", "pip install patentref-mcp\n\n# .cursor/mcp.json\n" + CONFIG_JSON),
     ("ag-stdio", "Generic stdio", RUN_BLOCK),
+    ("ag-plan", "Plan mode", "pip install patentref-mcp\n\n# claude_desktop_config.json, plan mode\n" + PLAN_CONFIG_JSON),
 )
 SMOKE = "python -m patentref_mcp.smoke 10000364"
 
@@ -79,6 +101,32 @@ TOOLS = (
     ("rep_required, fee_schedule, route_windows, pph_routes, ai_use_statement_required, grace_period, rules_changelog, rules_index",
      "GET /api/v1/rules/", "rows of patent office rules, each with its source URL and a verbatim quote"),
 )
+
+# Release AK: plan mode's two tools (their calls as patentref-mcp 0.6.0 lists them, and what each one reaches), the tokens a
+# session costs (the 0.6.0 README's table: the tools/list answer plus the server's instructions, cl100k_base), and the method.
+PLAN_TOOLS = (
+    ("search_api(query, limit)", "https://patentref.io/openapi.json (no key)",
+     "finds operations in this API's OpenAPI file and gives each one's method, path, summary, typed parameters and the shape of its answer, a few at a time, never the whole file; it reads a copy kept in the user's cache folder for a day"),
+    ("run_plan(steps)", "GET paths under /api/v1/ (key)",
+     "sends a plan of up to 20 steps, in order, each one GET request to a path search_api gave, following up to 5 pages; the server sends the requests itself with the key in X-Api-Key, never to another host, and returns each step's status, rows cut to the fields asked for, the next cursor or the API's error; a 403 or 429 stops the plan; the plan is data and runs no code"),
+)
+TOKENS = (   # (what, tools/list, instructions, per session), tiktoken 0.14.0, cl100k_base, measured 2026-11-28 (the 0.6.0 README)
+    ("patentref-mcp 0.5.0, 19 tools", "7,129", "423", "7,552"),
+    ("patentref-mcp 0.6.0, default mode, 19 tools", "4,756", "199", "4,955"),
+    ("patentref-mcp 0.6.0, plan mode, 2 tools", "412", "187", "599"),
+)
+TOKEN_METHOD = ("Measured on 2026-11-28 with tiktoken 0.14.0 and its cl100k_base encoding, as the patentref-mcp 0.6.0 README "
+                "gives it: the server started over stdio with no key, as an MCP client starts it (MCP Python SDK 1.30.0), the tools "
+                "listed, each tool dumped with model_dump(mode=\"json\", exclude_none=True), and the tools/list JSON (compact, "
+                "json.dumps with separators \",\" and \":\") and the instructions string counted. Other tokenizers count "
+                "differently, so read the numbers as a comparison.")
+# the README's note on Code Mode clients, in short (both are in the 0.6.0 README's section "Code Mode clients")
+CODE_MODE = ("Clients that call an API through its OpenAPI file can use PatentRef's at https://patentref.io/openapi.json (no key "
+             "needed to read it; requests take the key in X-Api-Key). Cloudflare's Code Mode SDK (the npm package "
+             "@cloudflare/codemode) builds its tools from it with openApiMcpServer; its request callback is where to allow only GET "
+             "requests under /api/v1/ to https://patentref.io and add the key from a Worker secret. goose reads the file through "
+             "plan mode: patentref-mcp as a command-line extension with PATENTREF_MCP_MODE=plan. The patentref-mcp README gives "
+             "both setups in full.")
 
 # The block after the tools (release AH; until then the coordinator's "Next" text of 2026-11-05, which said S1-D was not live
 # yet, and it has been since release AG2 on 2026-11-23); the address is a mailto link.
@@ -121,7 +169,9 @@ def agents_context():
             "monthly": f"{monthly:,}", "per_minute": per_minute, "install": INSTALL, "smoke": SMOKE, "tools": TOOLS,
             "s1d_text": S1D_TEXT, "next_mail": NEXT_MAIL, "machine_readable": MACHINE_READABLE, "pypi_url": PYPI_URL,
             "registry_name": REGISTRY_NAME, "registry_listed": REGISTRY_LISTED, "tools_count": TOOLS_COUNT,
-            "s1d_tools_from": S1D_TOOLS_FROM, "mcp_license": MCP_LICENSE, "preview": previews.agents_page()}   # release AE: the link preview
+            "s1d_tools_from": S1D_TOOLS_FROM, "mcp_license": MCP_LICENSE, "preview": previews.agents_page(),   # release AE: the link preview
+            "mcp_release": MCP_RELEASE, "plan_from": PLAN_FROM, "plan_tools": PLAN_TOOLS, "tokens": TOKENS,   # release AK
+            "token_method": TOKEN_METHOD, "code_mode": CODE_MODE}
 
 
 @csrf_exempt   # a POST is refused (405) by the method rule below, never by a CSRF page
@@ -134,10 +184,62 @@ def agents(request):
     return resp
 
 
+# Release AK: the patent number box. An entry is read as the record pages read a number (API.lapse_views.normalize_pid) after
+# these steps: NFKC (full-width digits), upper case, a leading U.S./US with an optional Pat. No. taken off, then spaces, commas,
+# dots and hyphens; a kind code at the end (B1, B2, A, E, S1, P2, H, C1 and the like) is taken off when what is left is a number.
+LOOKUP_MAX = 40
+LOOKUP_PREFIX = re.compile(r"^(?:U\.?\s*S\.?\s*(?:A\.?\s*)?)?(?:PAT(?:ENT)?\.?\s*)?(?:(?:NO|NR)\.?\s*|NUMBER\s*|#\s*)?")
+LOOKUP_KIND = re.compile(r"(?:A|B[1-3]?|C[1-9]|E[1-9]?|H[1-9]?|P[1-9]?|S[1-9]?)$")
+LOOKUP_EMPTY = "Enter a US patent number, such as 10,000,364."
+LOOKUP_NOT_A_NUMBER = ("That is not a US patent number. Enter one such as 10,000,364, US 10000364 B2, D912345 or RE49000; "
+                       "application numbers and published applications are not taken.")
+
+
+def lookup_id(raw):
+    """The patent_id a box entry names (as /p/<patent_id> and every data path take it), else None."""
+    from API.lapse_views import normalize_pid
+
+    s = unicodedata.normalize("NFKC", raw or "").strip().upper()
+    if not s or len(s) > LOOKUP_MAX:
+        return None
+    s = LOOKUP_PREFIX.sub("", s, count=1)
+    s = re.sub(r"[\s,.\-]", "", s)
+    if not re.fullmatch(r"[A-Z0-9]+", s):
+        return None
+    pid = normalize_pid(s)
+    if pid:
+        return pid
+    m = LOOKUP_KIND.search(s)
+    return normalize_pid(s[:m.start()]) if m and m.start() > 0 else None
+
+
+def _lookup_refused(request, entered, message):
+    from lapse_accounts.views import _data_version   # here, not at the top: views imports public, which this imports
+
+    version, as_of = _data_version()
+    html = render_to_string("lapse_accounts/lookup.html", {
+        "data_version": version, "as_of": as_of, "footer_lines": public.footer_lines(),
+        "lookup_value": (entered or "")[:LOOKUP_MAX], "lookup_error": message}, request=request)
+    resp = HttpResponse(html, status=400, content_type="text/html; charset=utf-8")
+    resp["Content-Security-Policy"] = csp_for(html)
+    resp["Cache-Control"] = "no-store"
+    resp["X-Robots-Tag"] = "noindex"
+    return resp
+
+
 @csrf_exempt   # a POST is refused (405) by the method rule below, never by a CSRF page
 @require_safe
 def record_index(request):
-    """/p/ and /p without a patent number: a temporary redirect to the docs (it answered 404 until release AD)."""
+    """/p/ and /p without a patent number: a temporary redirect to the docs (it answered 404 until release AD). Release AK: with
+    ?n= (the patent number box), a redirect to the number's record page, or 400 with a plain message and the box again."""
+    if "n" in request.GET:
+        entered = request.GET.get("n", "")
+        pid = lookup_id(entered)
+        if pid is None:
+            return _lookup_refused(request, entered, LOOKUP_EMPTY if not entered.strip() else LOOKUP_NOT_A_NUMBER)
+        resp = HttpResponseRedirect(f"/p/{pid}/")
+        resp["Cache-Control"] = PAGE_CACHE
+        return resp
     resp = HttpResponseRedirect("/docs/")
     resp["Cache-Control"] = PAGE_CACHE
     return resp

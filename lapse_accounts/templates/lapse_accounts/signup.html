@@ -4,9 +4,8 @@
   <meta name="robots" content="noindex">{% endblock %}
 {% block css %}
     /* the sign-up page's own rules; the ok and err colors are this page's, as before the shared template */
-    :root { --ok-bg: #e3f3e6; --ok-fg: #14532d; --err-bg: #fde8e8; --err-fg: #7f1d1d; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ok-bg: #0f2a18; --ok-fg: #a7e3b8; --err-bg: #3a1212; --err-fg: #f5b5b5; } }
-    :root[data-theme="dark"] { --ok-bg: #0f2a18; --ok-fg: #a7e3b8; --err-bg: #3a1212; --err-fg: #f5b5b5; }
+    /* release AK, the token sheet: no red and no green; ok in the neutral chip tone, an error in the warn pair */
+    :root { --ok-bg: var(--chip); --ok-fg: var(--fg); --err-bg: var(--warn-bg); --err-fg: var(--warn-fg); }
     label { display: block; font-size: var(--t-sm); margin-bottom: var(--s-1); }
     input[type=email], input[type=password] { width: 100%; font: inherit; padding: var(--s-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); margin-bottom: var(--s-3); }
     button { font: inherit; padding: var(--s-2) var(--s-3); border-radius: var(--radius); border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); cursor: pointer; margin-right: var(--s-2); margin-bottom: var(--s-2); }

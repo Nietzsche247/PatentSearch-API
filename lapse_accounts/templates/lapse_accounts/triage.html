@@ -37,7 +37,12 @@
     #tt-table thead th { background: var(--surface); }
     #tt-table tbody th { font-weight: 400; min-width: 12em; }
     #tt-table .pid { display: inline-block; padding: 2px 0; font-weight: 600; }
-    #tt-table td.pos-every_independent { border-left: 4px solid var(--accent); }
+    /* release AK, the token sheet's neutral triage tones (no red, no green): every_independent ink on the chip fill with a solid
+       rule, some_independent ink on surface, only_dependent muted on surface with a dashed rule, absent muted, no fill */
+    #tt-table td.pos-every_independent { background: var(--chip); color: var(--fg); border-style: solid; }
+    #tt-table td.pos-some_independent { background: var(--surface); color: var(--fg); }
+    #tt-table td.pos-only_dependent { background: var(--surface); color: var(--muted); border-style: dashed; }
+    #tt-table td.pos-absent { color: var(--muted); }
     .pos-label { font-weight: 600; }
     #tt-panel { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s-3); margin: var(--s-4) 0 0; overflow-wrap: anywhere; }
     #tt-panel h3 { font-size: var(--t-lg); margin: 0 0 var(--s-2); }

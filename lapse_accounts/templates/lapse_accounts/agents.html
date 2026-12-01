@@ -1,6 +1,6 @@
 {% extends "lapse_accounts/base.html" %}
 {% block title %}Agents: the MCP server and the machine-readable files{% endblock %}
-{% block head %}<meta name="description" content="patentref-mcp, a local stdio MCP server from PyPI for the PatentRef API: install lines for Claude Desktop, Claude Code and Cursor, its tools with their endpoints, the key rule and the machine-readable files.">
+{% block head %}<meta name="description" content="patentref-mcp, a local stdio MCP server from PyPI for the PatentRef API: install lines for Claude Desktop, Claude Code and Cursor, its tools with their endpoints, its plan mode, the key rule and the machine-readable files.">
   <link rel="canonical" href="{{ site }}/agents/">{% endblock %}
 {% block css %}
     /* the Agents page (release AD, from the re-skin canvas's Agents artboard): tokens only, so light and dark come from
@@ -47,6 +47,14 @@
     .ag-trust { border-top: 1px solid var(--border); margin-top: var(--s-4); padding-top: var(--s-3); font-size: var(--t-sm); color: var(--muted); }
     .ag-trust p { margin: 0 0 var(--s-2); }
     code { overflow-wrap: anywhere; }
+    /* release AK: plan mode and the token table, on the tools table's rules */
+    .ag-tokens { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 13px; }
+    .ag-tokens caption { text-align: left; font-weight: 600; padding: 6px 10px; }
+    .ag-tokens th, .ag-tokens td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+    .ag-tokens thead th { background: var(--surface); font-weight: 600; }
+    .ag-tokens td.num, .ag-tokens th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .ag-tokens tbody tr:last-child td, .ag-tokens tbody tr:last-child th { border-bottom: 0; }
+    .ag-tokens tbody th { font-weight: 400; }
 {% endblock %}
 {% block body %}
     <div class="ag-grid">
@@ -54,7 +62,7 @@
       <div>
         <h1>PatentRef for agents</h1>
         <p class="ag-lead">An agent can get a claim tree, a brief, the problem a patent states and the parts its claims name (S1-D, experimental), a status record, a search over US grants, the patents nearest to a text, rows of patent office rules and the build facts of the data it is reading, each answer stamped with <code>X-Data-Version</code>. Nothing PatentRef returns is a legal conclusion; every answer describes the text as printed.</p>
-        <p class="ag-reg">Registry: {{ registry_name }} (listed {{ registry_listed }}) · <a href="{{ pypi_url }}">PyPI patentref-mcp</a> · {{ mcp_license }} · a local stdio package, no hosted endpoint</p>
+        <p class="ag-reg">Registry: {{ registry_name }} (listed {{ registry_listed }}) · <a href="{{ pypi_url }}">PyPI patentref-mcp</a> {{ mcp_release }} · {{ mcp_license }} · a local stdio package, no hosted endpoint</p>
       </div>
 
       <section aria-labelledby="ag-install-h">
@@ -63,7 +71,7 @@
 {% for id, name, block in install %}          <div class="ag-panel" id="{{ id }}"><h3>{{ name }}</h3><pre><code>{{ block }}</code></pre></div>
 {% endfor %}        </div>
         <p class="ag-said" id="ag-said" role="status" aria-live="polite"></p>
-        <p class="ag-note">Check an install: <code>{{ smoke }}</code> starts the server over stdio, lists its tools, makes two tool calls and prints the transcript. Environment: <code>PATENTREF_API_KEY</code> (sent by every tool but <code>build_facts</code> and <code>search_disclosures</code>), <code>PATENTREF_BASE</code> (default <code>https://patentref.io</code>), <code>PATENTREF_TIMEOUT</code> (seconds, default 30).</p>
+        <p class="ag-note">Check an install: <code>{{ smoke }}</code> starts the server over stdio, lists its tools, makes two tool calls and prints the transcript. <code>patentref-mcp --version</code> prints the version. Environment: <code>PATENTREF_API_KEY</code> (sent by every tool but <code>build_facts</code>, <code>search_disclosures</code> and <code>search_api</code>), <code>PATENTREF_BASE</code> (default <code>https://patentref.io</code>), <code>PATENTREF_TIMEOUT</code> (seconds, default 30), <code>PATENTREF_MCP_MODE</code> (<code>plan</code> for plan mode; unset for the {{ tools_count }} tools), <code>PATENTREF_MCP_CACHE</code> (the folder where plan mode keeps its copy of the API spec; default your user cache folder).</p>
       </section>
 
       <section aria-labelledby="ag-tools-h">
@@ -77,6 +85,30 @@
           </table>
         </div>
         <p class="ag-note">The {{ tools_count }} tools of patentref-mcp and the endpoint each one calls: the eight rules tools share a row, and the four S1-D tools (experimental) come with patentref-mcp {{ s1d_tools_from }}. The README of each release on <a href="{{ pypi_url }}">PyPI</a> gives its tools' full descriptions. Each tool sends one HTTPS request to the public API with the key from its environment and returns the API's JSON as the API sent it. An error from the API comes back as the tool's error text: the HTTP status and the API's <code>X-Status-Reason</code>. The server does not retry.</p>
+      </section>
+
+      <section aria-labelledby="ag-plan-h">
+        <h2 id="ag-plan-h">Plan mode</h2>
+        <p>patentref-mcp {{ plan_from }} has two modes. By default it lists the {{ tools_count }} tools above, each one request to one endpoint. With <code>PATENTREF_MCP_MODE=plan</code> it lists two tools in their place, so the tool list a client sends costs a few hundred tokens instead of a few thousand: <code>search_api</code> finds the operations an agent needs in the API's OpenAPI file, and <code>run_plan</code> sends a bounded plan of GET requests to them in one call. The server sends each request itself; a plan is a list of steps (path, query values, fields, pages), and nothing in it is run as a program.</p>
+        <div class="ag-scroll" role="region" aria-label="Plan mode tools table" tabindex="0">
+          <table class="ag-tools">
+            <thead><tr><th>Tool</th><th>Reaches</th><th>Description</th></tr></thead>
+            <tbody>
+{% for call, reaches, description in plan_tools %}              <tr><td class="mono">{{ call }}</td><td class="mono ep">{{ reaches }}</td><td>{{ description }}</td></tr>
+{% endfor %}            </tbody>
+          </table>
+        </div>
+        <div class="ag-scroll" role="region" aria-label="Tokens per session table" tabindex="0">
+          <table class="ag-tokens">
+            <caption>Tokens per session: the tool list plus the server's instructions (tiktoken, cl100k_base)</caption>
+            <thead><tr><th scope="col">Release and mode</th><th scope="col" class="num">tools/list</th><th scope="col" class="num">instructions</th><th scope="col" class="num">per session</th></tr></thead>
+            <tbody>
+{% for what, listed, instructions, total in tokens %}              <tr><th scope="row">{{ what }}</th><td class="num">{{ listed }}</td><td class="num">{{ instructions }}</td><td class="num">{{ total }}</td></tr>
+{% endfor %}            </tbody>
+          </table>
+        </div>
+        <p class="ag-note">{{ token_method }}</p>
+        <p class="ag-note" id="ag-codemode"><strong>Code Mode clients:</strong> {{ code_mode }}</p>
       </section>
 
       <p class="ag-next" id="ag-s1d"><strong>S1-D, experimental:</strong> {{ s1d_text }} <a href="mailto:{{ next_mail }}">{{ next_mail }}</a>.</p>

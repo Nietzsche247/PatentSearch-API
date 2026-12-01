@@ -5,9 +5,8 @@
 {% block home %}/{% endblock %}
 {% block css %}
     /* the demo's own rules (release S) */
-    :root { --err-bg: #fde8e8; --err-fg: #7f1d1d; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --err-bg: #3a1212; --err-fg: #f5b5b5; } }
-    :root[data-theme="dark"] { --err-bg: #3a1212; --err-fg: #f5b5b5; }
+    /* release AK, the token sheet: no red and no green; ok in the neutral chip tone, an error in the warn pair */
+    :root { --err-bg: var(--warn-bg); --err-fg: var(--warn-fg); }
     h2 { margin: 0 0 var(--s-2); }
     h3 { font-size: var(--t-base); margin: var(--s-3) 0 var(--s-1); }
     pre { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s-2) var(--s-3); margin: 0 0 var(--s-2); white-space: pre-wrap; word-break: break-word; }

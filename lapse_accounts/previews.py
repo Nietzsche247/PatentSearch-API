@@ -31,7 +31,7 @@ HOME_DESCRIPTION = ("PatentRef is a PatentsView-compatible API for US patents gr
 AGENTS_TITLE = "PatentRef for agents: the MCP server and the machine-readable files"
 # the Agents page's meta description, word for word (templates/lapse_accounts/agents.html; a test keeps the two equal)
 AGENTS_DESCRIPTION = ("patentref-mcp, a local stdio MCP server from PyPI for the PatentRef API: install lines for Claude Desktop, "
-                      "Claude Code and Cursor, its tools with their endpoints, the key rule and the machine-readable files.")
+                      "Claude Code and Cursor, its tools with their endpoints, its plan mode, the key rule and the machine-readable files.")
 TITLE_MAX = 120          # a record title longer than this is cut at a word and ends with an ellipsis
 CARD_NAME = re.compile(r"([A-Za-z0-9]{1,20})\.png")
 _cards = {}
