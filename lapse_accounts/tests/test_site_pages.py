@@ -28,6 +28,10 @@ README_SHA256 = "284a6642d2059dc6efa231c88f57656a509cf912a553155c31ae0f11d65dfb2
 # release AH: the README of patentref-mcp 0.5.0 as committed (patentref branch mcp-0.5.0, b9c7fc7, mcp/README.md, LF)
 README050 = (HERE / "fixtures" / "patentref_mcp_0.5.0_README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
 README050_SHA256 = "42ac156db98503f85cda3d29162918535985b62e1b5054124b362f943ddf1322"
+# release AK: the README of patentref-mcp 0.6.0 as committed (patentref branch mcp-0.6.0, 766381a, mcp/README.md, LF; PyPI serves the
+# same text with CRLF line ends as the description of 0.6.0)
+README060 = (HERE / "fixtures" / "patentref_mcp_0.6.0_README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+README060_SHA256 = "063597d4ffc57683f13a7fdbc9094d39a84663d01a0fe08f1f6a8f6845ca62ca"
 TEMPLATES = HERE.parent / "templates" / "lapse_accounts"
 DASHES = (chr(0x2014), chr(0x2013))
 # The words the coordinator bars from release AD's copy (2026-11-05), whole words, any case, with their endings.
@@ -108,6 +112,8 @@ def test_the_readme_fixture_is_the_one_pypi_serves():
     assert "<!-- mcp-name: io.github.patentref/patentref-mcp -->" in README
     assert hashlib.sha256(README050.encode("utf-8")).hexdigest() == README050_SHA256   # release AH: 0.5.0's, as committed
     assert "<!-- mcp-name: io.github.patentref/patentref-mcp -->" in README050 and "Its 19 read-only tools" in README050
+    assert hashlib.sha256(README060.encode("utf-8")).hexdigest() == README060_SHA256   # release AK: 0.6.0's, as committed
+    assert "<!-- mcp-name: io.github.patentref/patentref-mcp -->" in README060 and "## Plan mode" in README060
 
 
 def readme050_tools():
@@ -138,9 +144,9 @@ def test_the_agents_page_answers_with_its_own_policy(client):
     assert resolve("/agents/").func is site_pages.agents and resolve("/agents").func is site_pages.agents
     assert '<link rel="canonical" href="https://patentref.io/agents/">' in h
     assert re.search(r"<title>Agents: the MCP server and the machine-readable files \| PatentRef</title>", h)
-    # the header as every page has it (release AD leaves it as it is)
-    assert '<header class="pr-header">' in h and '<a class="pr-name" href="/">PatentRef</a>' in h
-    assert re.search(r'<p class="pr-asof">Data version [^<]+\. Free beta\.</p>', h)
+    # the header as every page has it (release AD left it as it was; release AK: the canvas's lockup, provenance line and lookup box)
+    assert '<header class="pr-header">' in h and '<a class="pr-name" href="/" aria-label="PatentRef home"><svg class="pr-lockup"' in h
+    assert re.search(r'<p class="pr-asof">Data [^ <]+( · as of [0-9-]+)?( · API [0-9.]+)? · Free beta</p>', h)
 
 
 def test_the_agents_page_says_what_the_canvas_says(client):
@@ -152,8 +158,8 @@ def test_the_agents_page_says_what_the_canvas_says(client):
             "facts of the data it is reading, each answer stamped with X-Data-Version. Nothing PatentRef returns is a legal "
             "conclusion; every answer describes the text as printed.") in v
     # release AH: no PyPI release of its own (the project page names the newest), so the line reads true before 0.5.0 is on
-    # PyPI and after
-    assert ("Registry: io.github.patentref/patentref-mcp (listed 2026-11-05) · PyPI patentref-mcp · MIT · a local stdio "
+    # PyPI and after; release AK names 0.6.0, PyPI's newest when it was built (the kit refuses while PyPI's newest is another)
+    assert ("Registry: io.github.patentref/patentref-mcp (listed 2026-11-05) · PyPI patentref-mcp 0.6.0 · MIT · a local stdio "
             "package, no hosted endpoint") in v
     assert '<a href="https://pypi.org/project/patentref-mcp/">PyPI patentref-mcp</a>' in h
     assert "0.4.0" not in v and "pypi.org/project/patentref-mcp/0." not in h
@@ -177,28 +183,32 @@ def test_the_agents_page_says_what_the_canvas_says(client):
 
 
 def test_install_lines_and_the_smoke_test_word_for_word_from_the_readme(client):
-    run = README.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0]
-    assert site_pages.RUN_BLOCK == run
+    # release AK: the Run block of 0.6.0's README (0.4.0's four lines and the plan mode line it adds); the Claude Desktop config
+    # of every release since 0.4.0, and the plan mode config the 0.6.0 README asks for (its env with PATENTREF_MCP_MODE plan)
+    run = README060.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0]
+    assert site_pages.RUN_BLOCK == run and run.startswith(README.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0] + "\n")
     desktop = README.split("```json\n", 1)[1].split("\n```", 1)[0]
     assert site_pages.CONFIG_JSON == desktop and "Claude Desktop (`claude_desktop_config.json`):" in README
+    assert README060.split("```json\n", 1)[1].split("\n```", 1)[0] == desktop and 'Add `"PATENTREF_MCP_MODE": "plan"` to `env` for plan mode.' in README060
+    assert json.loads(site_pages.PLAN_CONFIG_JSON) == {"mcpServers": {"patentref": {"command": "patentref-mcp", "env": {"PATENTREF_API_KEY": "...", "PATENTREF_MCP_MODE": "plan"}}}}
     assert f"Check an install: `{site_pages.SMOKE}` starts the server over stdio" in README
     # release AH: 0.5.0 keeps the same lines word for word
-    assert README050.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0] == run
+    assert README050.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0] == README.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0]
     assert README050.split("```json\n", 1)[1].split("\n```", 1)[0] == desktop
-    assert f"Check an install: `{site_pages.SMOKE}` starts the server over stdio" in README050
+    assert f"Check an install: `{site_pages.SMOKE}` starts the server over stdio" in README050 and f"Check an install: `{site_pages.SMOKE}`" in README060
     _, h = page(client)
-    blocks = [html.unescape(b) for b in re.findall(r"<pre><code>(.*?)</code></pre>", h, re.S)]
+    blocks = [html.unescape(b) for b in re.findall(r'<div class="ag-panel" id="[a-z-]+"><h3>[^<]+</h3><pre><code>(.*?)</code></pre>', h, re.S)]
     assert blocks == [b for _, _, b in site_pages.INSTALL]
     names = re.findall(r'<div class="ag-panel" id="([a-z-]+)"><h3>([^<]+)</h3>', h)
-    assert names == [(i, n) for i, n, _ in site_pages.INSTALL] and [n for _, n in names] == ["Claude Desktop", "Claude Code", "Cursor", "Generic stdio"]
+    assert names == [(i, n) for i, n, _ in site_pages.INSTALL] and [n for _, n in names] == ["Claude Desktop", "Claude Code", "Cursor", "Generic stdio", "Plan mode"]
     for block in blocks:
         for ln in block.splitlines():
-            if ln and not ln.startswith(("# ", "claude mcp add ")):
-                assert ln in README, ln   # every line but a file's name and Claude Code's own command is the README's
+            if ln and not ln.startswith(("# ", "claude mcp add ")) and ln != site_pages.PLAN_CONFIG_JSON:
+                assert ln in README060, ln   # every line but a file's name, Claude Code's own command and the plan config is the README's
     code = blocks[1].splitlines()[1]
     assert code == "claude mcp add patentref -e PATENTREF_API_KEY=... -- patentref-mcp"   # Claude Code's documented form
     for words in ("Check an install:", "Environment:"):
-        sentence = next(s for s in README.split("\n\n") if s.startswith(words))
+        sentence = next(s for s in README060.split("\n\n") if s.startswith(words))
         assert plain(sentence) in visible(h), words
 
 
@@ -275,8 +285,11 @@ def test_the_agents_page_words_colours_and_fonts(client):
     assert not any(d in h for d in DASHES)
     css = (TEMPLATES / "agents.html").read_text(encoding="utf-8").split("{% block css %}", 1)[1].split("{% endblock %}", 1)[0]
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb|hsl", css)          # tokens only: no colour of its own, so no red and no green
-    for words in ("@font-face", "fonts.googleapis", "fonts.gstatic", "<img", "<svg", "url("):
+    for words in ("@font-face", "fonts.googleapis", "fonts.gstatic", "<img", "url("):
         assert words not in h, words
+    # release AK: the only pictures are the header's lockup (its words outlined to paths, no font) and the menu button's icon
+    head_, rest = h.split("</header>", 1)
+    assert "<svg" not in rest and head_.count("<svg") == 2 and '<svg class="pr-lockup"' in head_
     assert not re.search(r"font-family:[^;}]*Inter\b", h)
 
 
@@ -320,7 +333,7 @@ def test_every_page_header_shows_the_build_facts_as_of_not_the_files_day(client,
         assert _data_version() == (served, "2026-10-27")
         for path in ("/", "/try/", "/agents/", "/api/v1/meta/signup/", "/api/v1/meta/status/", "/docs/legal/terms", "/waitlist/"):
             h = client.get(path, HTTP_ACCEPT="text/html").content.decode("utf-8")
-            assert f"Data version {served}, as of 2026-10-27. Free beta." in h, path
+            assert re.search(rf'<p class="pr-asof">Data {re.escape(served)} · as of 2026-10-27( · API [0-9.]+)? · Free beta</p>', h), path   # release AK
             assert "as of 2026-10-28" not in h, path
     finally:
         os.utime(db, (old.st_atime, old.st_mtime))

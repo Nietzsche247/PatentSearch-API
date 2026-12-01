@@ -1,19 +1,24 @@
 :root {
-  /* color, light */
+  /* color, light: the token sheet of the re-skin canvas (2026-11-05; release AK): paper, surface, rule, ink, muted, action and
+     its hover kept; the element rule and the neutral chip fill added; the lapsed pair #845000 on #fff4d6. No red, no green. */
   --bg: #ffffff;
-  --surface: #f6f7f9;
+  --surface: #f4f5f7;
   --fg: #16181d;
-  --muted: #555b66;
-  --border: #d8dce3;
+  --muted: #5b6270;
+  --border: #d9dde3;
   --accent: #1f5fbf;
+  --accent-hover: #174a95;
   --accent-fg: #ffffff;
   --warn-bg: #fff4d6;
-  --warn-fg: #5c4300;
+  --warn-fg: #845000;
   --focus: #1f5fbf;
+  --el-rule: #c9d6ee;
+  --chip: #eef0f3;
 
   /* type */
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans CJK JP", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --serif: Charter, Georgia, "Times New Roman", serif;
   --t-sm: 14px;
   --t-base: 16px;
   --t-lg: 20px;
@@ -40,10 +45,13 @@
     --muted: #a3a9b4;
     --border: #2e333c;
     --accent: #7aa8f0;
+    --accent-hover: #7aa8f0;
     --accent-fg: #0b1220;
     --warn-bg: #3a2f10;
     --warn-fg: #f3dc9a;
     --focus: #7aa8f0;
+    --el-rule: #3a4a66;
+    --chip: #22262d;
     color-scheme: dark;
   }
 }
@@ -55,10 +63,13 @@
   --muted: #a3a9b4;
   --border: #2e333c;
   --accent: #7aa8f0;
+  --accent-hover: #7aa8f0;
   --accent-fg: #0b1220;
   --warn-bg: #3a2f10;
   --warn-fg: #f3dc9a;
   --focus: #7aa8f0;
+  --el-rule: #3a4a66;
+  --chip: #22262d;
   color-scheme: dark;
 }
 

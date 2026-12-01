@@ -1,0 +1,9 @@
+{% extends "lapse_accounts/base.html" %}
+{% comment %}Release AK (1.28.0): the question pages. Everything inside comes rendered from the patentref clone's
+lapse/question_pages.py (words from questions/pages.json, escaped there); this template only places it in the site
+skeleton. No script.{% endcomment %}
+{% block lang %}{{ page.lang }}{% endblock %}
+{% block title %}{{ page.title }}{% endblock %}
+{% block head %}{{ page.head|safe }}{% endblock %}
+{% block css %}{{ page.css|safe }}{% endblock %}
+{% block body %}{{ page.body|safe }}{% endblock %}

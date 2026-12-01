@@ -2,9 +2,8 @@
 {% block title %}Waitlist{% endblock %}
 {% block head %}<meta name="description" content="Join the PatentRef waitlist: one notice when Lapse alerts and lists, rules updates or the registry open.">{% endblock %}
 {% block css %}
-    :root { --ok-bg: #e3f3e6; --ok-fg: #14532d; --err-bg: #fde8e8; --err-fg: #7f1d1d; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ok-bg: #0f2a18; --ok-fg: #a7e3b8; --err-bg: #3a1212; --err-fg: #f5b5b5; } }
-    :root[data-theme="dark"] { --ok-bg: #0f2a18; --ok-fg: #a7e3b8; --err-bg: #3a1212; --err-fg: #f5b5b5; }
+    /* release AK, the token sheet: no red and no green; ok in the neutral chip tone, an error in the warn pair */
+    :root { --ok-bg: var(--chip); --ok-fg: var(--fg); --err-bg: var(--warn-bg); --err-fg: var(--warn-fg); }
     label { display: block; font-size: var(--t-sm); margin-bottom: var(--s-1); }
     input[type=email] { width: 100%; font: inherit; padding: var(--s-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); margin-bottom: var(--s-3); }
     fieldset { border: 0; padding: 0; margin: 0 0 var(--s-3); }

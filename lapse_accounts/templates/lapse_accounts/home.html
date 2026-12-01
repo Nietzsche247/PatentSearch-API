@@ -1,46 +1,321 @@
 {% extends "lapse_accounts/base.html" %}
+{% comment %}Release AK (1.28.0): the home page re-skinned to the canvas of 2026-11-05 (the Home build note,
+claude/patentref_reskin_build_note_home_2026-11-05.md): its element order, its copy word for word (facts fixed: the as-of date
+read from the build facts, the R sample's base URL is the scheme and host, a triage cell carries its claim and offsets), every
+number read when the page is made (lapse_accounts/home_page.py), the phone order below 720px. Beyond the canvas, one section
+after the three columns: the question pages (release AK) and the line to the filing pages (release AI, which came after the
+canvas). The code block, the triage table
+and every other block are in the HTML; the script only turns the four code samples into tabs (a menu below 720px), copies a
+sample and keeps the triage marks in this browser for the export.{% endcomment %}
 {% block title %}A PatentsView-compatible US patent API{% endblock %}
 {% block head %}<meta name="description" content="PatentRef is a PatentsView-compatible API for US patents granted from 1976 on, refreshed every week. Change the base URL and add a free key to run PatentsView code against it.">
   <link rel="canonical" href="{{ site }}/">{% if webapi_ld %}
   <script type="application/ld+json">{{ webapi_ld }}</script>{% endif %}{% endblock %}
 {% block home %}/{% endblock %}
 {% block css %}
-    /* the home page's own rules (release S): one screen at 1280 px */
-    .lead { font-size: var(--t-lg); color: var(--fg); }
-    .actions { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; margin: 0 0 var(--s-4); }
-    .button { display: inline-block; padding: var(--s-2) var(--s-3); border-radius: var(--radius); border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); text-decoration: none; font-weight: 600; }
-    .button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-    .actions a:not(.button) { display: inline-block; padding: var(--s-1) 0; }
-    h2 { margin: var(--s-4) 0 var(--s-2); }
-    h3 { font-size: var(--t-base); margin: var(--s-3) 0 var(--s-1); }
-    pre { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s-2) var(--s-3); margin: 0 0 var(--s-2); white-space: pre-wrap; word-break: break-word; }
-    .links { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); padding: 0; list-style: none; margin: 0 0 var(--s-3); }
-    .links a { display: inline-block; padding: var(--s-1) 0; }
+    /* the home page's own rules (release AK, the canvas's Home artboard), tokens only */
+    .pr-main, .pr-footer { max-width: 1200px; }
+    .hm-h1 { font-size: 36px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; max-width: 24ch; margin: var(--s-3) 0 var(--s-2); }
+    .hm-sub { font-size: 18px; color: var(--muted); max-width: 72ch; margin: 0 0 var(--s-5); }
+    .hm-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-5); align-items: start; margin: 0 0 var(--s-5); }
+    .hm-two h2, .hm-tt h2, .hm-three h2, .hm-questions h2 { font-size: var(--t-base); font-weight: 600; margin: 0 0 var(--s-1); }
+    .hm-ver { font-size: 13px; color: var(--muted); margin: 0 0 var(--s-3); }
+    .hm-lead { font-family: var(--serif); font-size: 17px; line-height: 1.6; margin: 0 0 var(--s-2); }
+    .hm-tag { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-right: var(--s-1); }
+    .hm-els { list-style: none; padding: 0; margin: 0 0 var(--s-3); display: flex; flex-direction: column; gap: 6px; }
+    .hm-els li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-3); align-items: baseline; border-left: 2px solid var(--el-rule); padding-left: 10px; margin-left: var(--s-4); }
+    .hm-el { font-family: var(--serif); font-size: 17px; line-height: 1.6; overflow-wrap: anywhere; }
+    .hm-els a { color: var(--fg); text-decoration: none; }
+    .hm-els a:hover { color: var(--accent-hover); text-decoration: underline; }
+    .hm-off { font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .hm-cap { font-size: var(--t-sm); color: var(--muted); }
+    .hm-base { font-size: 13px; color: var(--muted); margin: 0 0 var(--s-2); }
+    .hm-code { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); margin: 0 0 var(--s-2); }
+    .hm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-1); border-bottom: 1px solid var(--border); padding: 0 var(--s-1); }
+    .hm-tabs { display: flex; flex-wrap: wrap; }
+    .hm-tab, .hm-copy { font: inherit; font-size: 13px; background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; color: var(--muted); cursor: pointer; min-height: 44px; }
+    .hm-tab:hover { color: var(--fg); }
+    .hm-tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+    .hm-copy { margin-left: auto; color: var(--accent); }
+    .hm-pick { display: none; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); font-size: 13px; }
+    .hm-pick select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: var(--radius); padding: var(--s-1) var(--s-2); min-height: 32px; }
+    .hm-tab:focus-visible, .hm-copy:focus-visible, .hm-panel:focus-visible, .hm-pick select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .hm-panel h3 { font-size: 13px; margin: 0; padding: var(--s-2) var(--s-3) 0; }
+    .hm-js .hm-panel h3 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .hm-panel pre { margin: 0; padding: var(--s-3); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+    .hm-panel + .hm-panel { border-top: 1px solid var(--border); }
+    .hm-js .hm-panel + .hm-panel { border-top: 0; }
+    .hm-panel p { margin: 0; padding: 0 var(--s-3) var(--s-3); font-size: 13px; }
+    .hm-said { font-size: 13px; color: var(--muted); margin: 0; }
+    .hm-limits { font-size: var(--t-sm); color: var(--muted); }
+    .hm-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-3); margin: 0 0 var(--s-4); }
+    .hm-tile { display: block; text-decoration: none; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; }
+    .hm-tile:hover { border-color: var(--accent); color: var(--fg); }
+    .hm-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .hm-tile strong { display: block; margin: 0 0 var(--s-1); }
+    .hm-tile span { display: block; font-size: var(--t-sm); color: var(--muted); }
+    .hm-trust { background: var(--surface); border-radius: 6px; padding: 10px 16px; font-size: 13px; color: var(--muted); margin: 0 0 var(--s-5); }
+    .hm-trust a { color: var(--muted); }
+    .hm-tt { margin: 0 0 var(--s-5); }
+    .hm-tt p { max-width: 80ch; font-size: var(--t-sm); }
+    .hm-tt .pr-scroll { position: relative; }   /* holds the rows' screen-reader labels (absolutely placed) inside the scrolling box */
+    .hm-tt table { min-width: 860px; width: 100%; }
+    .hm-tt tbody th { font-weight: 400; min-width: 16em; }
+    .hm-tt tbody th a { font-family: var(--mono); font-weight: 600; display: inline-block; padding: 2px 0; }
+    .hm-tt .hm-title { display: block; color: var(--muted); }
+    .hm-tt td.tc { white-space: nowrap; }
+    .hm-tt .pos { display: block; }
+    .hm-tt td a { font-family: var(--mono); display: inline-block; padding: 2px 0; }
+    .hm-tt td .mono { white-space: nowrap; }   /* a date or an offset pair on one line */
+    .hm-mark label { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+    .hm-legend { font-size: 13px; color: var(--muted); }
+    .hm-legend button { font: inherit; color: var(--accent); background: none; border: 0; padding: 2px 0; cursor: pointer; text-decoration: underline; min-height: 24px; }
+    .hm-legend button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .hm-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); margin: 0 0 var(--s-5); }
+    .hm-three ul { list-style: none; padding: 0; margin: 0; font-size: var(--t-sm); }
+    .hm-three li { margin: 0 0 var(--s-1); }
+    .hm-three pre { margin: 0 0 var(--s-1); font-size: 13px; }
+    .hm-three a { display: inline-block; padding: 2px 0; }
+    .hm-questions { margin: 0 0 var(--s-5); }
+    .hm-questions ul { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); list-style: none; padding: 0; margin: 0; font-size: var(--t-sm); }
+    .hm-questions a { display: inline-block; padding: var(--s-1) 0; }
+    .hm-questions .hm-more { margin-top: var(--s-2); }
+    .hm-trustblock { border-top: 1px solid var(--border); padding-top: var(--s-3); font-size: var(--t-sm); color: var(--muted); }
+    @media (max-width: 1100px) { .hm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    /* the phone order (the Phone build note): H1 and sub, the claim excerpt with the offsets under each element, the code block
+       with its tabs as a menu, the tiles in one column, the trust strip on two lines, the triage table in its box, the three
+       columns stacked, the trust block */
+    @media (max-width: 719px) {
+      .hm-h1 { font-size: 28px; }
+      .hm-sub { font-size: var(--t-base); margin-bottom: var(--s-4); }
+      .hm-two, .hm-three { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+      .hm-els li { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
+      .hm-tiles { grid-template-columns: minmax(0, 1fr); }
+      .hm-js .hm-tabs { display: none; }
+      .hm-js .hm-pick { display: flex; }
+    }
 {% endblock %}
 {% block body %}
-    <h1>PatentRef</h1>
-    <p class="lead">PatentRef is a PatentsView-compatible API for US patents granted from 1976 on, refreshed every week from USPTO data. It is an independent service and is not affiliated with the USPTO.</p>
-    <p class="actions"><a class="button" href="/api/v1/meta/signup/">Get a free key</a> <a href="/try/">Try it without a key</a></p>
+    <h1 class="hm-h1">US patent data as an API, with every claim split into its parts.</h1>
+    <p class="hm-sub">PatentsView-compatible. Grants from 1976 to {{ as_of }}, the as-of date in the build facts, refreshed from USPTO releases. Each claim comes back as preamble, transition and elements, each part with its character offsets in the text as printed. An independent service, not affiliated with the USPTO.</p>
 
-    <h2>Point your code at PatentRef</h2>
-    <p>The same endpoints, the same q, f, s and o parameters and the same response shape. The base URL is <code>{{ site }}/api/v1/</code>, and every request sends your key in <code>X-Api-Key</code>.</p>
-    <h3>R (the patentsview package)</h3>
-    <pre><code>library(patentsview)
-Sys.setenv(PATENTSVIEW_API_KEY = "{{ placeholder }}")
-assignInNamespace("get_base", function(endpoint) sprintf("{{ site }}/api/v1/%s/", endpoint), ns = "patentsview")</code></pre>
-    <h3>Python</h3>
-    <pre><code>import requests
+    <div class="hm-two">
+      <section aria-labelledby="hm-ex-h">{% if excerpt %}
+        <h2 id="hm-ex-h">Claim tree, US {{ excerpt.pid }}, claim {{ excerpt.number }}</h2>
+        <p class="hm-ver mono">structure {{ excerpt.structure_version }} · text {{ excerpt.text_data_version }}</p>
+        <p class="hm-lead"><span class="hm-tag">lead</span> <span data-user-content="true">{{ excerpt.lead }}</span></p>
+        <ol class="hm-els" data-user-content="true">{% for ln in excerpt.lines %}
+          <li><span class="hm-el">{% if ln.head %}{{ ln.head }} {% endif %}<a href="/p/{{ excerpt.pid }}/#{{ ln.anchor }}">{{ ln.text }}</a>{{ ln.sep }}</span><span class="hm-off mono">{{ ln.start }}&#8211;{{ ln.end }}</span></li>{% endfor %}
+        </ol>
+        <p class="hm-cap">The claims as printed, split into their parts, each with its position in the text. <a href="/p/{{ excerpt.pid }}/">Open the record.</a></p>{% else %}
+        <h2 id="hm-ex-h">Claim tree, US 12514139, claim 1</h2>
+        <p class="hm-cap">The claims as printed, split into their parts, each with its position in the text. <a href="/p/12514139/">Open the record.</a></p>{% endif %}
+      </section>
+      <section aria-labelledby="hm-code-h">
+        <h2 id="hm-code-h">Point your code at PatentRef</h2>
+        <p class="hm-base mono">base {{ site }}/api/v1/</p>
+        <div class="hm-code" id="hm-code">
+          <div class="hm-panel" id="hm-curl"><h3>curl</h3><pre><code>curl -s -G -H "X-Api-Key: $KEY" {{ site }}/api/v1/patent/ \
+  --data-urlencode 'q={"patent_id": "10905426"}' \
+  --data-urlencode 'f=["patent_id", "patent_title", "patent_date"]'</code></pre></div>
+          <div class="hm-panel" id="hm-python"><h3>Python</h3><pre><code>import requests
 BASE = "{{ site }}/api/v1/"
-print(requests.get(BASE + "patent/", params={"q": '{"patent_id":"10905426"}'}, headers={"X-Api-Key": "{{ placeholder }}"}).json())</code></pre>
-    <p class="muted">{{ placeholder }} stands for your key. A free key allows {{ monthly }} requests a month and {{ per_minute }} a minute.</p>
+r = requests.get(BASE + "structure/claims/10905426/",
+                 headers={"X-Api-Key": KEY})
+tree = r.json()
+for claim in tree["claims"]:
+    print(claim["number"], claim["depends_on"], len(claim["elements"]))</code></pre></div>
+          <div class="hm-panel" id="hm-r"><h3>R</h3><pre><code>library(patentsview)
+Sys.setenv(PATENTSVIEW_API_KEY = KEY)
+options(patentsview.base_url = "{{ site }}")
+search_pv(query = qry_funs$eq(patent_id = "10905426"),
+          fields = c("patent_id", "patent_title", "patent_date"))</code></pre><p>The base URL setting is in the development version of the package: <a href="/docs/migration.html#r-package">Use the patentsview R package</a>.</p></div>
+          <div class="hm-panel" id="hm-mcp"><h3>MCP</h3><pre><code>pip install patentref-mcp
 
-    <h2>More</h2>
-    <ul class="links">
-      <li><a href="/docs/">Docs</a></li>
-      <li><a href="/try/">Try it</a></li>
-      <li><a href="/filing/">Foreign filing: PCT and national phase deadlines and costs for ten patent offices</a></li>
-      <li><a href="/api/v1/meta/status/">Status</a></li>
-      <li><a href="/docs/snapshot.html">The data on Zenodo</a></li>
-      <li><a href="/waitlist/">Waitlist</a></li>
-    </ul>
+{"mcpServers": {"patentref": {
+  "command": "patentref-mcp",
+  "env": {"PATENTREF_API_KEY": "..."}}}}</code></pre></div>
+        </div>
+        <p class="hm-said" id="hm-said" role="status" aria-live="polite"></p>
+        <p class="hm-limits">A free key allows {{ monthly }} requests a month and {{ per_minute }} a minute. Every /api/v1/ data path needs the key; without one the API answers 403. <a href="/try/">Try it without a key</a> · <a href="/api/v1/meta/signup/">Get a free key</a></p>
+      </section>
+    </div>
+
+    <nav class="hm-tiles" aria-label="Start here">
+      <a class="hm-tile" href="#pr-lookup-n"><strong>Check your own patent</strong><span>Number in, record out: dates, status, claims as printed.</span></a>
+      <a class="hm-tile" href="/docs/migration.html"><strong>Moving from PatentsView</strong><span>Change the base URL, add a key.</span></a>
+      <a class="hm-tile" href="/docs/structure.html"><strong>Claim trees and briefs</strong><span>Deterministic code, offsets on every part.</span></a>
+      <a class="hm-tile" href="/docs/snapshot.html"><strong>The data on Zenodo</strong><span>Three SQLite files, one DOI, SHA-256 for each.</span></a>
+      <a class="hm-tile" href="/agents/"><strong>For agents</strong><span>MCP server, llms.txt, OpenAPI 3.1.</span></a>
+    </nav>
+
+    <p class="hm-trust">Patent data from PatentsView and the USPTO under CC BY 4.0 · Describes the text as printed; not legal advice · Not affiliated with the USPTO{% if trust.state %} · Status: {{ trust.state }}{% endif %}{% if trust.uptime and trust.since %} · {{ trust.uptime }}% uptime since {{ trust.since }}{% endif %} · <a href="/api/v1/meta/">Build facts</a></p>
+
+    <section class="hm-tt" aria-labelledby="hm-tt-h">
+      <h2 id="hm-tt-h">Triage table</h2>
+      <p>Two patents against three component terms: US 12514139 and US 9265192, a reference it cites. Every quote comes with its claim and its offsets in the claim text. Marks stay in this browser and go into your CSV or JSON export; PatentRef never receives them.</p>{% if triage %}
+      <div class="pr-scroll" role="region" aria-label="Triage table: two patents by three component terms" tabindex="0"><table class="pr-dense" id="hm-table">
+        <thead><tr><th scope="col">Patent</th><th scope="col">Status</th>{% for c in triage.components %}<th scope="col">{{ c }}</th>{% endfor %}<th scope="col">Mark</th></tr></thead>
+        <tbody>{% for r in triage.rows %}
+          <tr><th scope="row"><a href="/p/{{ r.pid }}/">{{ r.pid }}</a> <span class="hm-title" data-user-content="true">{{ r.title }}</span></th><td>{% if r.status %}<span class="chip chip-{{ r.status.status }}">{{ r.status.status }}</span> {{ r.status.basis }}{% if r.status.date %} · <span class="mono">{{ r.status.date }}</span>{% endif %}{% endif %}</td>{% for c in r.cells %}<td class="tc tc-{{ c.position }}"><span class="pos">{{ c.position }}</span>{% if c.anchor %}<a href="/p/{{ r.pid }}/#{{ c.anchor }}">{{ c.claim_id }}</a> <span class="mono">{{ c.start }}&#8211;{{ c.end }}</span>{% endif %}</td>{% endfor %}<td class="hm-mark"><label><input type="checkbox" data-pid="{{ r.pid }}"> have<span class="pr-lookup-label"> US {{ r.pid }}</span></label></td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+      <script type="application/json" id="hm-data">{{ triage.data|safe }}</script>{% endif %}
+      <p class="hm-legend">Cell states, as the API names them: every_independent · some_independent · only_dependent · absent; each cell carries the claim and the offsets of the earliest mention. <span id="hm-export" hidden><button type="button" data-export="csv">Export CSV</button> · <button type="button" data-export="json">Export JSON</button> · </span>API twin: /api/v1/structure/triage/ (needs a free key; without one the API answers 403)</p>
+    </section>
+
+    <div class="hm-three">
+      <section aria-labelledby="hm-not-h"><h2 id="hm-not-h">What PatentRef is not</h2><ul><li>Not the USPTO.</li><li>Not a legal opinion. Every answer describes the text as printed.</li><li>Not a search engine for the world's patents. US grants only.</li></ul></section>
+      <section aria-labelledby="hm-lim-h"><h2 id="hm-lim-h">Limits</h2><ul><li>{{ monthly }} requests a month with a free key.</li><li>{{ per_minute }} requests a minute.</li><li>The snapshot on Zenodo needs no key.</li></ul></section>
+      <section aria-labelledby="hm-chg-h"><h2 id="hm-chg-h">Changes</h2><pre class="mono">{% for v, d in changes %}{{ v }} ({{ d }})
+{% endfor %}</pre><a href="/changes.txt">/changes.txt</a></section>
+    </div>
+
+    <section class="hm-questions" aria-labelledby="hm-q-h">
+      <h2 id="hm-q-h">Questions</h2>
+      <ul>{% for path, title in questions %}<li><a href="{{ path }}">{{ title }}</a></li>{% endfor %}<li><a href="/questions/">All questions</a></li></ul>
+      <ul class="hm-more"><li><a href="/filing/">Foreign filing: PCT and national phase deadlines and costs for ten patent offices</a></li></ul>
+    </section>
+
+    <div class="hm-trustblock">
+      <p>Data version {{ data_version }}{% if as_of %}, as of {{ as_of }}{% endif %}{% if text_data_version %}; text data version {{ text_data_version }}{% endif %}{% if structure_version %}; claim trees by structure version {{ structure_version }}{% endif %}. Build facts and the table counts of this build: <a href="/api/v1/meta/">/api/v1/meta/</a>. What changed: <a href="/changes.txt">/changes.txt</a>.</p>
+      <p>Every page and every answer describes the text as the USPTO printed it. A status, a flag or a category is a fact about the record with its basis and its as-of date, not legal advice.</p>
+    </div>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  "use strict";
+  /* the home page (release AK): the four code samples as tabs (a menu below 720px) with a copy button, and the triage marks kept
+     in this browser for the export; without this script every sample shows under its name and the table stands as drawn */
+  var box = document.getElementById("hm-code");
+  var said = document.getElementById("hm-said");
+  if (box && said) {
+    var panels = Array.prototype.slice.call(box.querySelectorAll(".hm-panel"));
+    var bar = document.createElement("div");
+    bar.className = "hm-bar";
+    var tabs = document.createElement("div");
+    tabs.className = "hm-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Code sample");
+    var pick = document.createElement("div");
+    pick.className = "hm-pick";
+    var label = document.createElement("label");
+    label.setAttribute("for", "hm-lang");
+    label.textContent = "Sample";
+    var menu = document.createElement("select");
+    menu.id = "hm-lang";
+    pick.appendChild(label);
+    pick.appendChild(menu);
+    var copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "hm-copy";
+    copy.textContent = "Copy";
+    var buttons = [];
+    var current = 0;
+    var choose = function (i, focus) {
+      current = i;
+      buttons.forEach(function (b, k) { b.setAttribute("aria-selected", k === i ? "true" : "false"); b.tabIndex = k === i ? 0 : -1; });
+      panels.forEach(function (p, k) { p.hidden = k !== i; });
+      menu.value = String(i);
+      copy.textContent = "Copy";
+      said.textContent = "";
+      if (focus) { buttons[i].focus(); }
+    };
+    panels.forEach(function (p, i) {
+      var h = p.querySelector("h3");
+      var name = h ? h.textContent : "Sample " + (i + 1);
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "hm-tab";
+      b.id = p.id + "-tab";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-controls", p.id);
+      b.textContent = name;
+      b.addEventListener("click", function () { choose(i, false); });
+      b.addEventListener("keydown", function (ev) {
+        var k = ev.key, n = buttons.length, to = -1;
+        if (k === "ArrowRight") { to = (i + 1) % n; } else if (k === "ArrowLeft") { to = (i - 1 + n) % n; }
+        else if (k === "Home") { to = 0; } else if (k === "End") { to = n - 1; }
+        if (to >= 0) { ev.preventDefault(); choose(to, true); }
+      });
+      tabs.appendChild(b);
+      buttons.push(b);
+      var o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = name;
+      menu.appendChild(o);
+      p.setAttribute("role", "tabpanel");
+      p.setAttribute("aria-labelledby", b.id);
+      p.tabIndex = 0;
+    });
+    menu.addEventListener("change", function () { choose(parseInt(menu.value, 10) || 0, false); });
+    copy.addEventListener("click", function () {
+      var pre = panels[current].querySelector("pre");
+      var text = pre ? pre.textContent : "";
+      var done = function (ok) {
+        copy.textContent = ok ? "Copied" : "Copy";
+        said.textContent = ok ? "Copied to the clipboard." : "The browser did not allow copying: select the text and copy it.";
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+      } else {
+        done(false);
+      }
+    });
+    bar.appendChild(tabs);
+    bar.appendChild(pick);
+    bar.appendChild(copy);
+    box.insertBefore(bar, box.firstChild);
+    box.className += " hm-js";
+    choose(0, false);
+  }
+  /* the marks: kept in this browser only (localStorage), never sent; the export puts them beside the table's rows */
+  var dataEl = document.getElementById("hm-data");
+  var exp = document.getElementById("hm-export");
+  if (!dataEl || !exp) { return; }
+  var data;
+  try { data = JSON.parse(dataEl.textContent); } catch (e) { return; }
+  var KEY = "patentref.home.marks";
+  var marks = {};
+  try { marks = JSON.parse(window.localStorage.getItem(KEY) || "{}") || {}; } catch (e) { marks = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("#hm-table input[type=checkbox][data-pid]"));
+  boxes.forEach(function (b) {
+    b.checked = marks[b.getAttribute("data-pid")] === "have";
+    b.addEventListener("change", function () {
+      marks[b.getAttribute("data-pid")] = b.checked ? "have" : "";
+      try { window.localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* marks stay for this page only */ }
+    });
+  });
+  var save = function (name, type, text) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], {type: type}));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  };
+  var q = function (v) { v = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(v) ? "\"" + v.replace(/"/g, "\"\"") + "\"" : v; };
+  exp.addEventListener("click", function (ev) {
+    var kind = ev.target && ev.target.getAttribute("data-export");
+    if (!kind) { return; }
+    var rows = data.rows.map(function (r) { return {patent_id: r.patent_id, title: r.title, status: r.status, cells: r.cells, mark: marks[r.patent_id] || ""}; });
+    if (kind === "json") {
+      save("patentref-triage.json", "application/json", JSON.stringify({components: data.components, rows: rows}, null, 1));
+      return;
+    }
+    var head = ["patent_id", "title", "status"];
+    data.components.forEach(function (c) { head.push(c + " position", c + " claim", c + " start", c + " end"); });
+    head.push("mark");
+    var lines = [head.map(q).join(",")];
+    rows.forEach(function (r) {
+      var line = [r.patent_id, r.title, r.status];
+      r.cells.forEach(function (c) { line.push(c.position, c.claim_id, c.start, c.end); });
+      line.push(r.mark);
+      lines.push(line.map(q).join(","));
+    });
+    save("patentref-triage.csv", "text/csv", lines.join("\n") + "\n");
+  });
+  exp.hidden = false;
+})();
+</script>
 {% endblock %}

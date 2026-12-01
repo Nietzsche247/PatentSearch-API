@@ -226,7 +226,24 @@ def _page(request, template, ctx, status=200, cache="public, max-age=300", noind
 @require_safe
 def home(request):
     # release AE: the link preview and the schema.org WebAPI block (lapse_accounts/previews.py)
-    return _page(request, "lapse_accounts/home.html", _ctx(preview=previews.home_page(), webapi_ld=previews.ld_json(previews.webapi())))
+    # release AK: the home page re-skinned to the canvas (lapse_accounts/home_page.py reads every number when the page is made),
+    # with the question pages' list (lapse_accounts/question_pages.py); its one script (tabs, copy, marks) allowed by its hash
+    from lapse_accounts.triage_page import csp_for
+
+    ctx = home_ctx(request, preview=previews.home_page(), webapi_ld=previews.ld_json(previews.webapi()))
+    resp = _page(request, "lapse_accounts/home.html", ctx)
+    resp["Content-Security-Policy"] = csp_for(resp.content.decode("utf-8"))
+    return resp
+
+
+def home_ctx(request, **extra):
+    """The home page's context (release AK): the live blocks of lapse_accounts/home_page.py, the question list, the versions."""
+    from lapse_accounts import home_page, question_pages, site_pages
+
+    blocks = home_page.blocks(request)
+    return _ctx(questions=question_pages.links(), excerpt=blocks["excerpt"], triage=blocks["triage"], trust=home_page.trust() or {},
+                changes=home_page.changes(), text_data_version=site_pages._text_data_version(),
+                structure_version=site_pages._structure_version(), **extra)
 
 
 @csrf_exempt   # a POST is refused (405) by the method rule below, never by a CSRF page

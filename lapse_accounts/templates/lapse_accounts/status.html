@@ -8,9 +8,8 @@
 {% endblock %}
 {% block css %}
     /* the status page's own rules; the ok and err colors are this page's, as before the shared template */
-    :root { --ok-bg: #e3f3e6; --ok-fg: #14532d; --err-bg: #fde8e8; --err-fg: #7f1d1d; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ok-bg: #0f2a18; --ok-fg: #a7e3b8; --err-bg: #3a1212; --err-fg: #f5b5b5; } }
-    :root[data-theme="dark"] { --ok-bg: #0f2a18; --ok-fg: #a7e3b8; --err-bg: #3a1212; --err-fg: #f5b5b5; }
+    /* release AK, the token sheet: no red and no green; ok in the neutral chip tone, an error in the warn pair */
+    :root { --ok-bg: var(--chip); --ok-fg: var(--fg); --err-bg: var(--warn-bg); --err-fg: var(--warn-fg); }
     .state { padding: var(--s-3); border-radius: var(--radius); margin-bottom: var(--s-4); font-weight: 600; }
     .state.ok { background: var(--ok-bg); color: var(--ok-fg); }
     .state.degraded { background: var(--warn-bg); color: var(--warn-fg); }

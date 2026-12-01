@@ -65,7 +65,7 @@ def test_page_renders_the_markdown(client, legal_dir):
     assert "<code>X-Api-Key</code>" in h and "<strong>read</strong>" in h and '<a href="/docs/legal/privacy">the policy</a>' in h
     assert "<ul><li>Access is free. Nothing is charged.</li>" in h and "<ol><li>Attacking the Service." in h
     assert "<script>alert(1)</script>" not in h and "&lt;script&gt;alert(1)&lt;/script&gt; &amp; stop." in h
-    assert 'class="pr-header"' in h and 'class="pr-footer"' in h and "Data version " in h
+    assert 'class="pr-header"' in h and 'class="pr-footer"' in h and '<p class="pr-asof">Data ' in h   # release AK: the canvas's short form
     assert r["Link"] == '</docs/legal/terms.md>; rel="alternate"; type="text/markdown"'
     assert client.get("/docs/legal/terms/").status_code == 200
 

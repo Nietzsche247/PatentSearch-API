@@ -204,7 +204,10 @@ def test_the_home_page_has_its_preview_and_its_webapi_block(client):
     assert t["og:type"] == "website" and t["og:image"] == "https://patentref.io/og/site.png" and t["og:image:alt"] == previews.SITE_ALT
     assert t["og:description"] == meta_description(h) == previews.HOME_DESCRIPTION
     p = head(h)
-    assert len(p.ld) == 1 and [s.get("type") for s in p.scripts] == ["application/ld+json"] and not any(s.get("src") for s in p.scripts)
+    # release AK: beside the WebAPI block, the re-skinned page's one script (the code tabs, the copy button, the triage marks; allowed
+    # by its hash) and, when the triage table is drawn, its data block (application/json); none with a src
+    assert len(p.ld) == 1 and [s.get("type") for s in p.scripts if s.get("type") != "application/json"] == ["application/ld+json", None]
+    assert not any(s.get("src") for s in p.scripts)
     ld = json.loads(p.ld[0])
     assert ld == previews.webapi() and schema_errors(ld) == [], schema_errors(ld)
     assert ld["@context"] == "https://schema.org" and ld["@type"] == "WebAPI" and ld["name"] == "PatentRef"
@@ -218,7 +221,8 @@ def test_the_home_page_has_its_preview_and_its_webapi_block(client):
 
 def test_the_home_page_is_the_page_it_was_with_the_preview_and_the_block_taken_out(client):
     h = client.get("/", HTTP_ACCEPT=BROWSER).content.decode("utf-8")
-    old = render_to_string("lapse_accounts/home.html", demo._ctx())     # the page without release AE's two additions
+    # release AK: the re-skinned home page's context (its live blocks and question list) is demo.home_ctx
+    old = render_to_string("lapse_accounts/home.html", demo.home_ctx(RequestFactory().get("/")))     # the page without release AE's two additions
     assert "og:" not in old and "ld+json" not in old
     cut = re.sub(r"\r?\n  <script type=\"application/ld\+json\">.*?</script>", "", without_preview(h), count=1, flags=re.S)
     assert cut == old
