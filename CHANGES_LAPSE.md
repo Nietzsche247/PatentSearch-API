@@ -1574,3 +1574,14 @@ Tests: `lapse_accounts/tests/test_filing.py` (new): the pages without a key with
 | `lapse_accounts/public.py` | `indexnow_file` and `public_file` take HEAD as well as GET (`require_safe` in place of `require_GET`): the same status and headers, no body; every other method still answers 405 | HEAD on the IndexNow key file and on /llms.txt, /llms-full.txt, /openapi.json, /changes.txt and /LICENSES.md answered 405, while a crawler or a link checker may ask HEAD |
 
 Tests: `lapse_accounts/tests/test_indexnow_key.py`: HEAD on the key file (200 with GET's content type and cache header, no body; 404 for another name), on /llms.txt (200, no body) and a missing root file (404), and 405 for POST, PUT, DELETE and PATCH. `lapse_accounts/tests/test_site_links.py` (new): every record page the home page, /agents/, /try/, /triage/ and the triage example link to is in the patentref clone's sitemap-pages.xml, and every record page its ops/sitemap_extra.json lists by hand is in that sitemap and answers 200 here (a fixture row each). The rest of release AJ (the daily exchange rates, the sitemap, the cost heading, the docs) is in the patentref repository; the fork serves its files and pages as they are.
+
+## 2026-12-01 pending approval: release AL, Link headers on the JSON and text answers (PatentRef 1.29.0)
+
+| File | Change | Why |
+|---|---|---|
+| `lapse_accounts/link_headers.py` | new: `LinkHeadersMiddleware` puts one Link header (RFC 8288) on every answer whose type is JSON (`application/json`, `application/problem+json`) or text (`text/plain`, `text/markdown`) and that sets no Link of its own: `</openapi.json>` service-desc, `</docs/>` service-doc, `</llms.txt>` describedby and `</api/v1/meta/status/>` status (RFC 8631), never naming the answer itself; relative references, so it is right on any host | the docs re-skin (PatentRef release AL): the docs pages name these places in their head, and an agent that reads only a JSON or text answer finds the API's description, its docs and its guide from the headers |
+| `pvapi/settings/lapse_local.py` | the middleware joins the Lapse list as its outermost (inside the request log only) | it sees the answer as sent, problem details included |
+
+HTML pages get no header from it (their head carries the relations); the filing twins and the legal pages keep their own Link. Bodies and every other header are unchanged.
+
+Tests: `lapse_accounts/tests/test_link_headers.py` (new): the value and its self rule, the root files (GET and HEAD), a data path's 403 as JSON and as problem details, the error index as text and not as a page, an answer's own Link kept, no header on a page or an image.

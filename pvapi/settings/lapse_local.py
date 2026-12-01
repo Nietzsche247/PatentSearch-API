@@ -54,8 +54,9 @@ DATABASES = {
 }
 
 # Headers for the documented 501 on deferred endpoints, and X-Data-Version on every response (API/lapse_errors.py)
-MIDDLEWARE = ["API.lapse_errors.ProblemDetailsMiddleware", "API.lapse_errors.DataVersionMiddleware",
-              "API.lapse_errors.LapseErrorHeadersMiddleware"] + list(MIDDLEWARE)
+# Release AL (PatentRef 1.29.0): the outermost adds the Link header of lapse_accounts/link_headers.py to the JSON and text answers
+MIDDLEWARE = ["lapse_accounts.link_headers.LinkHeadersMiddleware", "API.lapse_errors.ProblemDetailsMiddleware",
+              "API.lapse_errors.DataVersionMiddleware", "API.lapse_errors.LapseErrorHeadersMiddleware"] + list(MIDDLEWARE)
 # Agent plumbing at the site root (PatentRef gate 2.11, lapse_accounts/public.py): the files come from the
 # patentref repo clone on the box; LICENSES.md also feeds the page footers (checklist 1.11).
 LAPSE_PUBLIC_DIR = os.environ.get("LAPSE_PUBLIC_DIR", "/srv/lapse/public")
