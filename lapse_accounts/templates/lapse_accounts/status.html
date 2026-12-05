@@ -74,10 +74,22 @@
       {% endwith %}
     </section>
 
+    <section class="card" id="keyed-check">
+      <h2>Keyed check from the server</h2>
+      {% with k=d.keyed_check %}
+      {% if k.last_run %}
+      <p>{% if k.last_run.ok %}<span class="pill ok">pass</span>{% else %}<span class="pill err">fail</span>{% endif %} {{ k.last_run.t }} ({{ k.last_run_age_minutes }} min ago){% if not k.fresh %} <span class="warn-t">stale</span>{% endif %}: HTTP {{ k.last_run.status|default:"none" }}{% if k.last_run.ms != None %} in {{ k.last_run.ms }} ms{% endif %}{% if k.last_run.data_version %}, data {{ k.last_run.data_version }}{% endif %}{% if k.last_run.error %} ({{ k.last_run.error }}){% endif %}. Last 24 h: {{ k.runs_24h }} run{{ k.runs_24h|pluralize }}, {{ k.failed_24h }} failed.</p>
+      {% else %}
+      <p class="muted">No run on record yet{% if k.note and k.note != "no run yet" %}: {{ k.note }}{% endif %}.</p>
+      {% endif %}
+      <p class="muted">The box sends one keyed query{% if k.query %} (<code>{{ k.query }}</code>){% endif %} to https://patentref.io every {{ k.cadence_minutes }} minutes on a timer of its own, by the path a client's request takes, and keeps the result here. It checks the keyed path; the uptime figure is UptimeRobot's.</p>
+      {% endwith %}
+    </section>
+
     <section class="card">
       <h2>External uptime probe (GitHub)</h2>
       {% with u=d.uptime %}
-      <p class="muted">GitHub Actions runs a probe every {{ u.cadence_minutes }} minutes from GitHub's network against <code>/api/v1/meta/health/</code> and one keyed query. The span between two consecutive failed probes counts as down; one failed probe between two passes counts as nothing. GitHub's scheduler can run a probe several minutes late or skip one under load, so the probe count varies. The history is a public commit log, mirrored to the box every few minutes.</p>
+      <p class="muted">A GitHub Actions workflow is scheduled every {{ u.cadence_minutes }} minutes to probe <code>/api/v1/meta/health/</code> and one keyed query from GitHub's network. GitHub often runs a scheduled workflow late or skips it, so the probes counted vary (the last 24 hours are below). The uptime figure comes from UptimeRobot since {{ d.uptime_official.switch_at|slice:":10" }} {{ d.uptime_official.switch_at|slice:"11:16" }} UTC; before that it came from these probes, a span between two consecutive failed probes counting as down and one failed probe between two passes as nothing. The history is a public commit log, mirrored to the box every few minutes.</p>
       {% if u.last_probe %}
       <dl>
         <dt>Last probe</dt><dd>{{ u.last_probe.t }} ({{ u.last_probe_age_minutes }} min ago), {% if u.last_probe.ok %}<span class="pill ok">pass</span>{% else %}<span class="pill err">fail</span>{% endif %} HTTP {{ u.last_probe.status }} in {{ u.last_probe.ms }} ms{% if u.last_probe.keyed %}, keyed query HTTP {{ u.last_probe.keyed.status }} in {{ u.last_probe.keyed.ms }} ms{% endif %}{% if u.last_probe.data_version %}, data {{ u.last_probe.data_version }}{% endif %}</dd>

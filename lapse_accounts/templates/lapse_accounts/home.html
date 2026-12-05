@@ -8,7 +8,7 @@ canvas). The code block, the triage table
 and every other block are in the HTML; the script only turns the four code samples into tabs (a menu below 720px), copies a
 sample and keeps the triage marks in this browser for the export.{% endcomment %}
 {% block title %}A PatentsView-compatible US patent API{% endblock %}
-{% block head %}<meta name="description" content="PatentRef is a PatentsView-compatible API for US patents granted from 1976 on, refreshed every week. Change the base URL and add a free key to run PatentsView code against it.">
+{% block head %}<meta name="description" content="PatentRef is a PatentsView-compatible API for US patents granted from 1976 on, refreshed from USPTO releases. Change the base URL and add a free key to run PatentsView code.">
   <link rel="canonical" href="{{ site }}/">{% if webapi_ld %}
   <script type="application/ld+json">{{ webapi_ld }}</script>{% endif %}{% endblock %}
 {% block home %}/{% endblock %}

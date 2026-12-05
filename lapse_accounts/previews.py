@@ -25,9 +25,10 @@ SITE_ALT = "PatentRef, a PatentsView-compatible API for US patents granted from 
 RECORD_ALT = "A PatentRef record page: the claims of a US patent as a tree, with its status and record from USPTO data"
 RECORD_LINE = "Its claims as a tree, its status and its record, from USPTO data."
 HOME_TITLE = "PatentRef: a PatentsView-compatible US patent API"
-# the home page's meta description, word for word (templates/lapse_accounts/home.html; a test keeps the two equal)
-HOME_DESCRIPTION = ("PatentRef is a PatentsView-compatible API for US patents granted from 1976 on, refreshed every week. Change the "
-                    "base URL and add a free key to run PatentsView code against it.")
+# the home page's meta description, word for word (templates/lapse_accounts/home.html; a test keeps the two equal). Release AM:
+# "refreshed from USPTO releases", as the page's own sub line says (marketing does not use "every week"), in 173 characters (175 before)
+HOME_DESCRIPTION = ("PatentRef is a PatentsView-compatible API for US patents granted from 1976 on, refreshed from USPTO releases. "
+                    "Change the base URL and add a free key to run PatentsView code.")
 AGENTS_TITLE = "PatentRef for agents: the MCP server and the machine-readable files"
 # the Agents page's meta description, word for word (templates/lapse_accounts/agents.html; a test keeps the two equal)
 AGENTS_DESCRIPTION = ("patentref-mcp, a local stdio MCP server from PyPI for the PatentRef API: install lines for Claude Desktop, "

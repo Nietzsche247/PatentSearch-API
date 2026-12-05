@@ -89,7 +89,7 @@
 
       <section aria-labelledby="ag-plan-h">
         <h2 id="ag-plan-h">Plan mode</h2>
-        <p>patentref-mcp {{ plan_from }} has two modes. By default it lists the {{ tools_count }} tools above, each one request to one endpoint. With <code>PATENTREF_MCP_MODE=plan</code> it lists two tools in their place, so the tool list a client sends costs a few hundred tokens instead of a few thousand: <code>search_api</code> finds the operations an agent needs in the API's OpenAPI file, and <code>run_plan</code> sends a bounded plan of GET requests to them in one call. The server sends each request itself; a plan is a list of steps (path, query values, fields, pages), and nothing in it is run as a program.</p>
+        <p>patentref-mcp {{ mcp_release }} has two modes. By default it lists the {{ tools_count }} tools above, each one request to one endpoint. With <code>PATENTREF_MCP_MODE=plan</code> it lists two tools in their place, so the tool list a client sends costs a few hundred tokens instead of a few thousand: <code>search_api</code> finds the operations an agent needs in the API's OpenAPI file, and <code>run_plan</code> sends a bounded plan of GET requests to them in one call. The server sends each request itself; a plan is a list of steps (path, query values, fields, pages), and nothing in it is run as a program.</p>
         <div class="ag-scroll" role="region" aria-label="Plan mode tools table" tabindex="0">
           <table class="ag-tools">
             <thead><tr><th>Tool</th><th>Reaches</th><th>Description</th></tr></thead>

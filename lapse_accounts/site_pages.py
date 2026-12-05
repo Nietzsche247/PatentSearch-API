@@ -31,6 +31,12 @@ default; with PATENTREF_MCP_MODE=plan, search_api and run_plan, a bounded plan o
 the plan is data, nothing in it runs), the tokens a session costs with the method the 0.6.0 README gives, and its note on the
 Code Mode clients (Cloudflare's Code Mode SDK and goose). The release it names is MCP_RELEASE; the kit refuses a deploy while
 PyPI's newest patentref-mcp is another release, so the page never names an older release as the newest.
+
+Release AM (PatentRef 1.30.0) brings the page to patentref-mcp 0.6.1 (on PyPI since 2026-12-02; its README keeps 0.6.0's Run
+block and configs word for word): the release the page names and its plan mode sentence say 0.6.1, the token table is the 0.6.1
+README's (4,955 tokens a session in the default mode and 623 in plan mode, where 0.6.0's plan mode cost 599), and the two plan
+mode tools carry the limits 0.6.1's descriptions give (30,000 characters of a search_api answer; 40,000 characters and 120
+seconds of a plan). The page no longer names 0.6.0.
 """
 import re
 import unicodedata
@@ -49,10 +55,10 @@ PYPI_URL = "https://pypi.org/project/patentref-mcp/"   # release AH: the project
 REGISTRY_NAME = "io.github.patentref/patentref-mcp"
 REGISTRY_LISTED = "2026-11-05"   # the day the MCP Registry began to list the server (0.4.0's publishedAt, 2026-11-05T20:00:57Z)
 MCP_LICENSE = "MIT"              # PyPI's license_expression for 0.4.0, 0.4.1 and 0.5.0
-TOOLS_COUNT = 19                 # the tools of patentref-mcp 0.5.0 and 0.6.0 in the default mode (15 in 0.4.0 and 0.4.1)
+TOOLS_COUNT = 19                 # the tools of patentref-mcp 0.5.0, 0.6.0 and 0.6.1 in the default mode (15 in 0.4.0 and 0.4.1)
 S1D_TOOLS_FROM = "0.5.0"         # the release of patentref-mcp that adds the four S1-D tools
-MCP_RELEASE = "0.6.0"            # release AK: the release of patentref-mcp this page describes (PyPI's newest when AK was built)
-PLAN_FROM = "0.6.0"              # the release of patentref-mcp that adds plan mode
+MCP_RELEASE = "0.6.1"            # release AM: the release of patentref-mcp this page describes (PyPI's newest when AM was built)
+PLAN_FROM = "0.6.0"              # the release of patentref-mcp that adds plan mode (release AM: the page names MCP_RELEASE, not this)
 
 # The README's lines, word for word (its Run block and its Claude Desktop config). The Claude Code and Cursor blocks follow
 # each client's own documented form with the same command and the same environment variable.
@@ -102,25 +108,26 @@ TOOLS = (
      "GET /api/v1/rules/", "rows of patent office rules, each with its source URL and a verbatim quote"),
 )
 
-# Release AK: plan mode's two tools (their calls as patentref-mcp 0.6.0 lists them, and what each one reaches), the tokens a
-# session costs (the 0.6.0 README's table: the tools/list answer plus the server's instructions, cl100k_base), and the method.
+# Release AK: plan mode's two tools (their calls as patentref-mcp lists them, and what each one reaches), the tokens a session
+# costs (the README's table: the tools/list answer plus the server's instructions, cl100k_base), and the method. Release AM:
+# the 0.6.1 README's table and method, and the limits 0.6.1's two tool descriptions name.
 PLAN_TOOLS = (
     ("search_api(query, limit)", "https://patentref.io/openapi.json (no key)",
-     "finds operations in this API's OpenAPI file and gives each one's method, path, summary, typed parameters and the shape of its answer, a few at a time, never the whole file; it reads a copy kept in the user's cache folder for a day"),
+     "finds operations in this API's OpenAPI file and gives each one's method, path, summary, typed parameters and the shape of its answer, a few at a time, never the whole file, and an answer stops at 30,000 characters; it reads a copy kept in the user's cache folder for a day"),
     ("run_plan(steps)", "GET paths under /api/v1/ (key)",
-     "sends a plan of up to 20 steps, in order, each one GET request to a path search_api gave, following up to 5 pages; the server sends the requests itself with the key in X-Api-Key, never to another host, and returns each step's status, rows cut to the fields asked for, the next cursor or the API's error; a 403 or 429 stops the plan; the plan is data and runs no code"),
+     "sends a plan of up to 20 steps, in order, each one GET request to a path search_api gave, following up to 5 pages; the server sends the requests itself with the key in X-Api-Key, never to another host, and returns each step's status, rows cut to the fields asked for, the next cursor or the API's error; a 403 or 429 stops the plan, as do 40,000 characters of answer and 120 seconds; the plan is data and runs no code"),
 )
-TOKENS = (   # (what, tools/list, instructions, per session), tiktoken 0.14.0, cl100k_base, measured 2026-11-28 (the 0.6.0 README)
+TOKENS = (   # (what, tools/list, instructions, per session), tiktoken 0.14.0, cl100k_base, the 0.6.1 README (0.6.1 measured 2026-12-01, 0.5.0 2026-11-28)
     ("patentref-mcp 0.5.0, 19 tools", "7,129", "423", "7,552"),
-    ("patentref-mcp 0.6.0, default mode, 19 tools", "4,756", "199", "4,955"),
-    ("patentref-mcp 0.6.0, plan mode, 2 tools", "412", "187", "599"),
+    ("patentref-mcp 0.6.1, default mode, 19 tools", "4,756", "199", "4,955"),
+    ("patentref-mcp 0.6.1, plan mode, 2 tools", "436", "187", "623"),
 )
-TOKEN_METHOD = ("Measured on 2026-11-28 with tiktoken 0.14.0 and its cl100k_base encoding, as the patentref-mcp 0.6.0 README "
+TOKEN_METHOD = ("Measured on 2026-12-01 (0.5.0 on 2026-11-28) with tiktoken 0.14.0 and its cl100k_base encoding, as the patentref-mcp 0.6.1 README "
                 "gives it: the server started over stdio with no key, as an MCP client starts it (MCP Python SDK 1.30.0), the tools "
                 "listed, each tool dumped with model_dump(mode=\"json\", exclude_none=True), and the tools/list JSON (compact, "
                 "json.dumps with separators \",\" and \":\") and the instructions string counted. Other tokenizers count "
                 "differently, so read the numbers as a comparison.")
-# the README's note on Code Mode clients, in short (both are in the 0.6.0 README's section "Code Mode clients")
+# the README's note on Code Mode clients, in short (both are in the section "Code Mode clients" of the 0.6.0 and 0.6.1 READMEs)
 CODE_MODE = ("Clients that call an API through its OpenAPI file can use PatentRef's at https://patentref.io/openapi.json (no key "
              "needed to read it; requests take the key in X-Api-Key). Cloudflare's Code Mode SDK (the npm package "
              "@cloudflare/codemode) builds its tools from it with openApiMcpServer; its request callback is where to allow only GET "

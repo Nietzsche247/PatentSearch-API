@@ -16,6 +16,8 @@
       patentref repo) from the public status repository: uptime since the 5.8 clock started;
     - the UptimeRobot check of the health route, mirrored by the same watchdog (ops/uptime/uptimerobot.py in
       the patentref repo, GET calls with a read-only key): its state, last check time and interval;
+    - release AM: the keyed check the box runs every 5 minutes on its own timer (ops/systemd/keyed_check.py in the
+      patentref repo), from the small file it writes: its last run and the runs of the last 24 hours;
     - the refresh runner's state (refresh_state.json, the newest refresh_check log, snapshot_next.json,
       snapshot_current.json);
     - the nightly backup journal, the watchdog state and the alerts log;
@@ -27,9 +29,12 @@
   Both public forms go through public_view(): no server paths, desk ids, disk or memory sizes, host names
   or load figures reach a keyless reader (2.11 re-audit 2026-10-08).
 
-Uptime rule (ops/monitoring.md in the patentref repo): probes run every 5 minutes from GitHub's network;
-the span between two consecutive failed probes counts as down; a lone failed probe between two passes
-counts as nothing; uptime = 1 - down minutes / minutes elapsed since the clock started.
+Uptime rule (ops/monitoring.md in the patentref repo): probes are scheduled every 5 minutes on GitHub's network (GitHub
+runs a scheduled workflow late or skips it, so the probes counted vary: 4 in the 24 hours before 2026-12-05 21:20 UTC);
+the span between two consecutive failed probes counts as down; a lone failed probe between two passes counts as nothing;
+uptime = 1 - down minutes / minutes elapsed since the clock started. Since 2026-10-15 the uptime figure is UptimeRobot's
+(official_uptime). Release AM (PatentRef 1.30.0): the page says the probe is scheduled, not that it runs, every 5 minutes
+(status.json: uptime.schedule_note), and shows the box's own keyed check (keyed_check_figures) as its own line.
 """
 import copy
 import json
@@ -67,6 +72,15 @@ EXTERNAL_FRESH_MIN = 15  # the UptimeRobot mirror is read every 2 minutes; a rea
 # decisions.md 2026-10-15: UptimeRobot is the official outside observer of the 5.8 clock from its first up state on the
 # health route (2026-10-15 02:57:08 UTC); the GitHub probe history counts before that moment.
 OBSERVER_SWITCH = "2026-10-15T02:57:08Z"
+# release AM (PatentRef 1.30.0): GitHub runs the probe's schedule late or skips it (on this quiet repository it ran 4 times in the
+# 24 hours before 2026-12-05 21:20 UTC), so the page says the probe is scheduled every PROBE_CADENCE_MIN minutes, not that it
+# runs so; status.json says the same in uptime.schedule_note
+PROBE_SCHEDULE_NOTE = (f"scheduled every {PROBE_CADENCE_MIN} minutes; GitHub often runs the probe late or skips it, so the probes "
+                       "counted vary; the uptime figure is uptime_official, UptimeRobot's since switch_at")
+# release AM: the box's own keyed check (patentref ops/systemd/keyed_check.py on patentref-keyed-check.timer), one keyed query a
+# run every KEYED_CADENCE_MIN minutes; a last run older than KEYED_FRESH_MIN minutes is shown as stale
+KEYED_CADENCE_MIN = 5
+KEYED_FRESH_MIN = 15
 
 _lock = threading.Lock()
 _computed = threading.Condition(_lock)  # notified when a computation ends, with a new answer or without one
@@ -83,6 +97,7 @@ def paths():
         "request_log": getattr(settings, "USAGE_LOG_SQLITE_PATH", ""),
         "probe_history": p.get("probe_history", f"{data}/status_mirror/history.json"),
         "uptimerobot": p.get("uptimerobot", f"{data}/status_mirror/uptimerobot.json"),
+        "keyed_check": p.get("keyed_check", f"{data}/keyed_check/keyed_check.json"),   # release AM: the box's own keyed check
         "refresh_state": p.get("refresh_state", f"{data}/refresh_state.json"),
         "refresh_logs": p.get("refresh_logs", f"{data}/logs"),
         "next_sidecar": p.get("next_sidecar", f"{api}/snapshot_next.json"),
@@ -459,7 +474,8 @@ def uptime_figures(history_path, now=None):
     """The 5.8 running figure from the mirrored probe history."""
     now = now or time.time()
     start = parse_iso(UPTIME_CLOCK_START)
-    out = {"clock_start": UPTIME_CLOCK_START, "cadence_minutes": PROBE_CADENCE_MIN, "elapsed_minutes": int((now - start) / 60),
+    out = {"clock_start": UPTIME_CLOCK_START, "cadence_minutes": PROBE_CADENCE_MIN, "schedule_note": PROBE_SCHEDULE_NOTE,
+           "elapsed_minutes": int((now - start) / 60),
            "down_minutes": 0.0, "uptime_percent": None, "probes": 0, "failed_probes": 0, "probes_24h": 0, "failed_24h": 0,
            "last_probe": None, "mirror_age_minutes": None, "outages": [], "source": history_path, "note": ""}
     if not os.path.exists(history_path):
@@ -589,6 +605,56 @@ def external_check_figures(path, now=None):
     if isinstance(inc, dict):
         out["last_incident"] = {"started_at": _iso_seconds(inc.get("started_at")), "duration_s": inc.get("duration_s"),
                                 "reason": inc.get("reason"), "status": (inc.get("status") or "").lower() or None}
+    return out
+
+
+def keyed_check_figures(path, now=None):
+    """Release AM (PatentRef 1.30.0): the keyed check the box runs on a timer of its own every KEYED_CADENCE_MIN minutes (patentref
+    ops/systemd/keyed_check.py on patentref-keyed-check.timer: one keyed query of the public API at https://patentref.io, as a
+    client sends it, with the operator key read inside that process and never written), from the file the job writes: its last run
+    (time, pass or fail, the HTTP status, how long the answer took, the data version it named, an error's class name) and its
+    runs of the last 24 hours. A last run older than KEYED_FRESH_MIN minutes is stale. No path, key or host of the box is in the
+    answer; a value of the file that is not of its kind is left out."""
+    now = now or time.time()
+    out = {"source": "a timer on the box", "cadence_minutes": KEYED_CADENCE_MIN, "configured": False, "query": None, "last_run": None,
+           "last_run_age_minutes": None, "fresh": False, "runs_24h": 0, "failed_24h": 0, "note": ""}
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        out["note"] = "no run yet"
+        return out
+    except (OSError, ValueError):
+        out["note"] = "reading unavailable"
+        return out
+    if not isinstance(doc, dict):
+        out["note"] = "reading unavailable"
+        return out
+    out["configured"] = True
+    q = doc.get("query")
+    if isinstance(q, str) and q.startswith("GET /api/v1/") and len(q) <= 200 and "\n" not in q:
+        out["query"] = q
+    runs = []
+    for r in doc.get("runs") or []:
+        t = parse_iso(r["t"]) if isinstance(r, dict) and isinstance(r.get("t"), str) else None
+        if t is not None and t <= now + 60:
+            runs.append((t, r))
+    runs.sort(key=lambda x: x[0])
+    day = [r for t, r in runs if t >= now - 86400]
+    out["runs_24h"] = len(day)
+    out["failed_24h"] = sum(1 for r in day if r.get("ok") is not True)
+    if not runs:
+        out["note"] = "no run yet"
+        return out
+    t, last = runs[-1]
+    st, ms, dv, err = last.get("status"), last.get("ms"), last.get("data_version"), last.get("error")
+    out["last_run"] = {
+        "t": iso(t), "ok": last.get("ok") is True,
+        "status": st if isinstance(st, int) and not isinstance(st, bool) and 100 <= st <= 599 else None,
+        "ms": round(float(ms), 1) if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms == ms and 0 <= ms < 1e7 else None,
+        "data_version": dv if isinstance(dv, str) and re.fullmatch(r"[0-9A-Za-z._-]{1,40}", dv) else None,
+        "error": err if isinstance(err, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]{0,59}", err) else None}
+    out["last_run_age_minutes"] = max(0, int((now - t) / 60))
+    out["fresh"] = (now - t) <= KEYED_FRESH_MIN * 60
     return out
 
 
@@ -736,6 +802,7 @@ def collect():
                     "code_version": code_version(), "data_version": data_version},
         "uptime": uptime_figures(p["probe_history"], now),
         "external_check": external_check_figures(p["uptimerobot"], now),
+        "keyed_check": keyed_check_figures(p["keyed_check"], now),   # release AM
         "uptime_official": None,
         "requests_24h": request_figures(p["request_log"], now - 86400),
         "requests_30d": figures_30d(p["request_log"], now),

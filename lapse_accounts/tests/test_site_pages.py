@@ -32,6 +32,10 @@ README050_SHA256 = "42ac156db98503f85cda3d29162918535985b62e1b5054124b362f943ddf
 # same text with CRLF line ends as the description of 0.6.0)
 README060 = (HERE / "fixtures" / "patentref_mcp_0.6.0_README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
 README060_SHA256 = "063597d4ffc57683f13a7fdbc9094d39a84663d01a0fe08f1f6a8f6845ca62ca"
+# release AM: the README of patentref-mcp 0.6.1 as committed (patentref branch mcp-0.6.1, be5defd, mcp/README.md, LF; PyPI's description
+# of 0.6.1 is the same text)
+README061 = (HERE / "fixtures" / "patentref_mcp_0.6.1_README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+README061_SHA256 = "efbdd2c1d374418b3626e2df4cf141e1f901407d58ab1f9ecfd39afdc357962d"
 TEMPLATES = HERE.parent / "templates" / "lapse_accounts"
 DASHES = (chr(0x2014), chr(0x2013))
 # The words the coordinator bars from release AD's copy (2026-11-05), whole words, any case, with their endings.
@@ -114,6 +118,8 @@ def test_the_readme_fixture_is_the_one_pypi_serves():
     assert "<!-- mcp-name: io.github.patentref/patentref-mcp -->" in README050 and "Its 19 read-only tools" in README050
     assert hashlib.sha256(README060.encode("utf-8")).hexdigest() == README060_SHA256   # release AK: 0.6.0's, as committed
     assert "<!-- mcp-name: io.github.patentref/patentref-mcp -->" in README060 and "## Plan mode" in README060
+    assert hashlib.sha256(README061.encode("utf-8")).hexdigest() == README061_SHA256   # release AM: 0.6.1's, as committed
+    assert "0.6.1 costs 4,955 tokens in the default mode and 623 in plan mode" in README061 and "## Plan mode" in README061
 
 
 def readme050_tools():
@@ -158,8 +164,9 @@ def test_the_agents_page_says_what_the_canvas_says(client):
             "facts of the data it is reading, each answer stamped with X-Data-Version. Nothing PatentRef returns is a legal "
             "conclusion; every answer describes the text as printed.") in v
     # release AH: no PyPI release of its own (the project page names the newest), so the line reads true before 0.5.0 is on
-    # PyPI and after; release AK names 0.6.0, PyPI's newest when it was built (the kit refuses while PyPI's newest is another)
-    assert ("Registry: io.github.patentref/patentref-mcp (listed 2026-11-05) · PyPI patentref-mcp 0.6.0 · MIT · a local stdio "
+    # PyPI and after; release AK named 0.6.0 and release AM names 0.6.1, PyPI's newest when each was built (the kit refuses while
+    # PyPI's newest is another)
+    assert ("Registry: io.github.patentref/patentref-mcp (listed 2026-11-05) · PyPI patentref-mcp 0.6.1 · MIT · a local stdio "
             "package, no hosted endpoint") in v
     assert '<a href="https://pypi.org/project/patentref-mcp/">PyPI patentref-mcp</a>' in h
     assert "0.4.0" not in v and "pypi.org/project/patentref-mcp/0." not in h
@@ -196,6 +203,9 @@ def test_install_lines_and_the_smoke_test_word_for_word_from_the_readme(client):
     assert README050.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0] == README.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0]
     assert README050.split("```json\n", 1)[1].split("\n```", 1)[0] == desktop
     assert f"Check an install: `{site_pages.SMOKE}` starts the server over stdio" in README050 and f"Check an install: `{site_pages.SMOKE}`" in README060
+    # release AM: 0.6.1's README keeps 0.6.0's Run block, its configs and its plan mode line word for word
+    assert README061.split("## Run\n\n```\n", 1)[1].split("\n```", 1)[0] == run and README061.split("```json\n", 1)[1].split("\n```", 1)[0] == desktop
+    assert 'Add `"PATENTREF_MCP_MODE": "plan"` to `env` for plan mode.' in README061 and f"Check an install: `{site_pages.SMOKE}`" in README061
     _, h = page(client)
     blocks = [html.unescape(b) for b in re.findall(r'<div class="ag-panel" id="[a-z-]+"><h3>[^<]+</h3><pre><code>(.*?)</code></pre>', h, re.S)]
     assert blocks == [b for _, _, b in site_pages.INSTALL]
@@ -204,11 +214,11 @@ def test_install_lines_and_the_smoke_test_word_for_word_from_the_readme(client):
     for block in blocks:
         for ln in block.splitlines():
             if ln and not ln.startswith(("# ", "claude mcp add ")) and ln != site_pages.PLAN_CONFIG_JSON:
-                assert ln in README060, ln   # every line but a file's name, Claude Code's own command and the plan config is the README's
+                assert ln in README061, ln   # every line but a file's name, Claude Code's own command and the plan config is the README's (0.6.1's)
     code = blocks[1].splitlines()[1]
     assert code == "claude mcp add patentref -e PATENTREF_API_KEY=... -- patentref-mcp"   # Claude Code's documented form
     for words in ("Check an install:", "Environment:"):
-        sentence = next(s for s in README060.split("\n\n") if s.startswith(words))
+        sentence = next(s for s in README061.split("\n\n") if s.startswith(words))
         assert plain(sentence) in visible(h), words
 
 

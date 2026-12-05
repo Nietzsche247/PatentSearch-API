@@ -502,7 +502,7 @@ def test_status_page_names_the_build_checks_in_plain_words(client, monkeypatch, 
 # in each worker. The 30-day figures are now kept 10 minutes, and past the minute one thread computes the next answer
 # while every request gets the answer the worker holds.
 
-STATUS_KEYS = ["generated_at", "cache_seconds", "service", "uptime", "external_check", "uptime_official", "requests_24h",
+STATUS_KEYS = ["generated_at", "cache_seconds", "service", "uptime", "external_check", "keyed_check", "uptime_official", "requests_24h",
                "requests_30d", "refresh", "box", "alerts", "state"]
 FIGURE_KEYS = ["requests", "meta_requests", "other_requests", "ok", "client_errors", "rejected", "server_errors", "not_served",
                "admitted", "p50_ms", "p95_ms", "max_ms", "error_rate", "server_error_rate", "own_requests"]
@@ -920,3 +920,73 @@ def test_the_answer_from_the_kept_figures_is_the_same_bytes(client, monkeypatch,
         return json.dumps(x)
 
     assert without_time(later) == without_time(d)
+
+
+# ---------------------------------------------------------------- release AM: the box's own keyed check, the GitHub schedule
+
+KEYED_QUERY = 'GET /api/v1/patent/?q={"patent_id":"10000000"}&f=["patent_id"]'
+
+
+def _keyed_file(tmp_path, runs, query=KEYED_QUERY, raw=None):
+    """the file patentref ops/systemd/keyed_check.py writes (/data/lapse/keyed_check/keyed_check.json on the box)"""
+    d = tmp_path / "keyed_check"
+    d.mkdir(exist_ok=True)
+    (d / "keyed_check.json").write_text(raw if raw is not None else json.dumps({"schema": 1, "query": query, "runs": runs}))
+    return str(d / "keyed_check.json")
+
+
+def test_keyed_check_figures(tmp_path):
+    t = time.time()
+    x = status.keyed_check_figures(str(tmp_path / "missing.json"), t)
+    assert x["configured"] is False and x["last_run"] is None and x["note"] == "no run yet" and x["cadence_minutes"] == 5
+    runs = [{"t": status.iso(t - 300), "ok": True, "status": 200, "ms": 84.0, "data_version": "20261201.1", "error": None},
+            {"t": status.iso(t - 90000), "ok": False, "status": 503, "ms": 12.0},                     # older than 24 hours
+            {"t": status.iso(t - 900), "ok": False, "status": None, "ms": None, "error": "TimeoutError"}]
+    x = status.keyed_check_figures(_keyed_file(tmp_path, runs), t)
+    assert x["configured"] and x["fresh"] and x["runs_24h"] == 2 and x["failed_24h"] == 1 and x["last_run_age_minutes"] == 5
+    assert x["last_run"] == {"t": status.iso(t - 300), "ok": True, "status": 200, "ms": 84.0, "data_version": "20261201.1", "error": None}
+    assert x["query"] == KEYED_QUERY and x["note"] == ""
+    x = status.keyed_check_figures(_keyed_file(tmp_path, [{"t": status.iso(t - 20 * 60), "ok": True, "status": 200, "ms": 90}]), t)
+    assert x["fresh"] is False and x["last_run_age_minutes"] == 20                                    # stale after 15 minutes
+    odd = [{"t": status.iso(t - 60), "ok": "yes", "status": "200", "ms": float("nan"), "data_version": "<b>x</b>", "error": "a/b c"}]
+    x = status.keyed_check_figures(_keyed_file(tmp_path, odd, query="https://example.com/?k=1"), t)
+    assert x["last_run"] == {"t": status.iso(t - 60), "ok": False, "status": None, "ms": None, "data_version": None, "error": None}
+    assert x["query"] is None and x["failed_24h"] == 1
+    x = status.keyed_check_figures(_keyed_file(tmp_path, [], raw="not json"), t)
+    assert x["configured"] is False and x["note"] == "reading unavailable"
+    x = status.keyed_check_figures(_keyed_file(tmp_path, []), t)
+    assert x["configured"] is True and x["last_run"] is None and x["note"] == "no run yet"
+
+
+def test_status_page_shows_the_keyed_check_and_the_github_schedule(client, monkeypatch, tmp_path):
+    _reset(monkeypatch)
+    monkeypatch.setattr(settings, "LAPSE_STATUS_PATHS", {"lapse_data": str(tmp_path), "api_dir": str(tmp_path),
+                                                         "backup_journal": str(tmp_path / "bj.jsonl")})
+    (tmp_path / "reports").mkdir()
+    html = client.get("/api/v1/meta/status/").content.decode()
+    sec = html.split('<section class="card" id="keyed-check">', 1)[1].split("</section>", 1)[0]
+    assert "<h2>Keyed check from the server</h2>" in sec and "No run on record yet." in sec
+    gh = html.split("<h2>External uptime probe (GitHub)</h2>", 1)[1].split("</section>", 1)[0]
+    assert "GitHub Actions runs a probe every" not in html and "A GitHub Actions workflow is scheduled every 5 minutes to probe" in gh
+    assert "GitHub often runs a scheduled workflow late or skips it" in gh and "The uptime figure comes from UptimeRobot since 2026-10-15 02:57 UTC" in gh
+    assert html.index('id="keyed-check"') < html.index("<h2>External uptime probe (GitHub)</h2>")
+    t = time.time()
+    _keyed_file(tmp_path, [{"t": status.iso(t - 120), "ok": True, "status": 200, "ms": 91.0, "data_version": "20261201.1"}])
+    _reset(monkeypatch)
+    html = client.get("/api/v1/meta/status/").content.decode()
+    sec = html.split('<section class="card" id="keyed-check">', 1)[1].split("</section>", 1)[0]
+    assert '<span class="pill ok">pass</span>' in sec and "HTTP 200 in 91.0 ms, data 20261201.1" in sec and "Last 24 h: 1 run, 0 failed." in sec
+    assert "stale" not in sec and "every 5 minutes on a timer of its own" in sec and "patent_id" in sec
+    d = client.get("/api/v1/meta/status.json").json()
+    assert list(d) == STATUS_KEYS and d["keyed_check"]["last_run"]["ok"] is True and d["keyed_check"]["fresh"] is True
+    assert d["keyed_check"]["cadence_minutes"] == 5 and d["keyed_check"]["runs_24h"] == 1 and d["state"][0] == "ok"
+    assert d["uptime"]["schedule_note"].startswith("scheduled every 5 minutes; GitHub often runs the probe late or skips it")
+    assert list(d["uptime"])[:3] == ["clock_start", "cadence_minutes", "schedule_note"]
+    text = client.get("/api/v1/meta/status.json").content.decode()
+    for banned in (str(tmp_path), "keyed_check.json", "test_api_key", "X-Api-Key"):
+        assert banned not in text, banned
+    _keyed_file(tmp_path, [{"t": status.iso(t - 120), "ok": False, "status": 503, "ms": 40.0}])
+    _reset(monkeypatch)
+    sec = client.get("/api/v1/meta/status/").content.decode().split('id="keyed-check">', 1)[1].split("</section>", 1)[0]
+    assert '<span class="pill err">fail</span>' in sec and "HTTP 503 in 40.0 ms" in sec and "Last 24 h: 1 run, 1 failed." in sec
+    assert client.get("/api/v1/meta/status.json").json()["state"][0] == "ok"   # the keyed check is shown, it does not set the state
