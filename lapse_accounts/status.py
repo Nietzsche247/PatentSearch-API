@@ -16,7 +16,7 @@
       patentref repo) from the public status repository: uptime since the 5.8 clock started;
     - the UptimeRobot check of the health route, mirrored by the same watchdog (ops/uptime/uptimerobot.py in
       the patentref repo, GET calls with a read-only key): its state, last check time and interval;
-    - release AM: the keyed check the box runs every 5 minutes on its own timer (ops/systemd/keyed_check.py in the
+    - release AM: the keyed check the box runs every 15 minutes on its own timer (ops/systemd/keyed_check.py in the
       patentref repo), from the small file it writes: its last run and the runs of the last 24 hours;
     - the refresh runner's state (refresh_state.json, the newest refresh_check log, snapshot_next.json,
       snapshot_current.json);
@@ -78,9 +78,11 @@ OBSERVER_SWITCH = "2026-10-15T02:57:08Z"
 PROBE_SCHEDULE_NOTE = (f"scheduled every {PROBE_CADENCE_MIN} minutes; GitHub often runs the probe late or skips it, so the probes "
                        "counted vary; the uptime figure is uptime_official, UptimeRobot's since switch_at")
 # release AM: the box's own keyed check (patentref ops/systemd/keyed_check.py on patentref-keyed-check.timer), one keyed query a
-# run every KEYED_CADENCE_MIN minutes; a last run older than KEYED_FRESH_MIN minutes is shown as stale
-KEYED_CADENCE_MIN = 5
-KEYED_FRESH_MIN = 15
+# run every KEYED_CADENCE_MIN minutes (the coordinator, 2026-12-05: every 15 minutes, 96 a day, with the operator key, which has no
+# monthly cap and whose requests no figure counts: lapse_accounts/tests/test_keyed_check_counts.py); a last run older than KEYED_FRESH_MIN minutes
+# (three runs missed) is shown as stale
+KEYED_CADENCE_MIN = 15
+KEYED_FRESH_MIN = 45
 
 _lock = threading.Lock()
 _computed = threading.Condition(_lock)  # notified when a computation ends, with a new answer or without one

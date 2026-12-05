@@ -938,7 +938,7 @@ def _keyed_file(tmp_path, runs, query=KEYED_QUERY, raw=None):
 def test_keyed_check_figures(tmp_path):
     t = time.time()
     x = status.keyed_check_figures(str(tmp_path / "missing.json"), t)
-    assert x["configured"] is False and x["last_run"] is None and x["note"] == "no run yet" and x["cadence_minutes"] == 5
+    assert x["configured"] is False and x["last_run"] is None and x["note"] == "no run yet" and x["cadence_minutes"] == 15
     runs = [{"t": status.iso(t - 300), "ok": True, "status": 200, "ms": 84.0, "data_version": "20261201.1", "error": None},
             {"t": status.iso(t - 90000), "ok": False, "status": 503, "ms": 12.0},                     # older than 24 hours
             {"t": status.iso(t - 900), "ok": False, "status": None, "ms": None, "error": "TimeoutError"}]
@@ -946,8 +946,10 @@ def test_keyed_check_figures(tmp_path):
     assert x["configured"] and x["fresh"] and x["runs_24h"] == 2 and x["failed_24h"] == 1 and x["last_run_age_minutes"] == 5
     assert x["last_run"] == {"t": status.iso(t - 300), "ok": True, "status": 200, "ms": 84.0, "data_version": "20261201.1", "error": None}
     assert x["query"] == KEYED_QUERY and x["note"] == ""
-    x = status.keyed_check_figures(_keyed_file(tmp_path, [{"t": status.iso(t - 20 * 60), "ok": True, "status": 200, "ms": 90}]), t)
-    assert x["fresh"] is False and x["last_run_age_minutes"] == 20                                    # stale after 15 minutes
+    x = status.keyed_check_figures(_keyed_file(tmp_path, [{"t": status.iso(t - 44 * 60), "ok": True, "status": 200, "ms": 90}]), t)
+    assert x["fresh"] is True and x["last_run_age_minutes"] == 44                                     # two runs missed: still fresh
+    x = status.keyed_check_figures(_keyed_file(tmp_path, [{"t": status.iso(t - 50 * 60), "ok": True, "status": 200, "ms": 90}]), t)
+    assert x["fresh"] is False and x["last_run_age_minutes"] == 50                                    # stale after 45 minutes
     odd = [{"t": status.iso(t - 60), "ok": "yes", "status": "200", "ms": float("nan"), "data_version": "<b>x</b>", "error": "a/b c"}]
     x = status.keyed_check_figures(_keyed_file(tmp_path, odd, query="https://example.com/?k=1"), t)
     assert x["last_run"] == {"t": status.iso(t - 60), "ok": False, "status": None, "ms": None, "data_version": None, "error": None}
@@ -976,10 +978,10 @@ def test_status_page_shows_the_keyed_check_and_the_github_schedule(client, monke
     html = client.get("/api/v1/meta/status/").content.decode()
     sec = html.split('<section class="card" id="keyed-check">', 1)[1].split("</section>", 1)[0]
     assert '<span class="pill ok">pass</span>' in sec and "HTTP 200 in 91.0 ms, data 20261201.1" in sec and "Last 24 h: 1 run, 0 failed." in sec
-    assert "stale" not in sec and "every 5 minutes on a timer of its own" in sec and "patent_id" in sec
+    assert "stale" not in sec and "every 15 minutes on a timer of its own" in sec and "patent_id" in sec
     d = client.get("/api/v1/meta/status.json").json()
     assert list(d) == STATUS_KEYS and d["keyed_check"]["last_run"]["ok"] is True and d["keyed_check"]["fresh"] is True
-    assert d["keyed_check"]["cadence_minutes"] == 5 and d["keyed_check"]["runs_24h"] == 1 and d["state"][0] == "ok"
+    assert d["keyed_check"]["cadence_minutes"] == 15 and d["keyed_check"]["runs_24h"] == 1 and d["state"][0] == "ok"
     assert d["uptime"]["schedule_note"].startswith("scheduled every 5 minutes; GitHub often runs the probe late or skips it")
     assert list(d["uptime"])[:3] == ["clock_start", "cadence_minutes", "schedule_note"]
     text = client.get("/api/v1/meta/status.json").content.decode()
