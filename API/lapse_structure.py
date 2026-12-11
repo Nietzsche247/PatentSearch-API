@@ -36,6 +36,7 @@ from django.http import HttpResponse
 from rest_framework import status as http
 from rest_framework.views import APIView
 
+from API import lapse_claim_rows
 from API.lapse_claimgraph import claimgraph
 from API.lapse_views import _as_of, _error, normalize_pid
 from API.search import get_searcher
@@ -137,8 +138,11 @@ def encode(body):
 
 
 def tree_answer(pid, rows, data_version, text_version, as_of):
-    """The answer for one patent's rows: claimgraph's patent object with the version fields, or (None, problems)."""
-    graph = claimgraph.build_patent(pid, claim_rows(rows))
+    """The answer for one patent's rows: claimgraph's patent object with the version fields, or (None, problems). A row that
+    repeats the claim_number and text of the row just before it is read once and named in the patent flag repeated_claim_row
+    (release AN, API/lapse_claim_rows.py)."""
+    rows, copies = lapse_claim_rows.read_once(rows)
+    graph = lapse_claim_rows.flag_tree(claimgraph.build_patent(pid, claim_rows(rows)), copies)
     problems = claimgraph.validate_patent(graph)
     if problems:
         return None, problems

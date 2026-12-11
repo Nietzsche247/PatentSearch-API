@@ -49,7 +49,7 @@ def counts_answer(pid, rows, data_version, text_version, as_of):
     body = {"error": False, "patent_id": pid, "patent_unit_id": f"US{pid}", "counts_version": claim_counts.COUNTS_VERSION,
             "structure_version": claim_counts.STRUCTURE_VERSION, "generator": claim_counts.GENERATOR,
             "data_version": data_version, "text_data_version": text_version, "as_of": as_of,
-            "counts": pc, "claim_counts": per}
+            "counts": pc, "claim_counts": per, "flags": claim_counts.flags(rows)}
     return body, []
 
 

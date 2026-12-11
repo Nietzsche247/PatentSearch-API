@@ -39,8 +39,8 @@ from django.http import HttpResponse
 from rest_framework import status as http
 from rest_framework.views import APIView
 
+from API import lapse_claim_rows, lapse_structure
 from API import lapse_s1d as s1d
-from API import lapse_structure
 from API.lapse_structure import AnswerCache, _Interrupted, _read, _text
 from API.lapse_views import _as_of, _error, normalize_pid
 from API.search import get_searcher
@@ -280,6 +280,7 @@ class Texts:
             _refuse(f"The claims of {pid} are over this endpoint's work cap ({MAX_CLAIMS} claim rows)", "ERR_ES",
                     http.HTTP_500_INTERNAL_SERVER_ERROR)
         rows = [tuple(_text(x) for x in r) for r in rows]
+        rows = lapse_claim_rows.read_once(rows)[0]   # release AN: a row repeating the number and text of the row before it, read once
         chars = sum(len(r[2]) for r in rows)
         if chars > MAX_TEXT_CHARS:
             _refuse(f"The claims of {pid} are over this endpoint's work cap ({chars:,} characters; at most {MAX_TEXT_CHARS:,})",

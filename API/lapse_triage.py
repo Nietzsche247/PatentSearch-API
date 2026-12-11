@@ -60,7 +60,7 @@ from rest_framework.throttling import BaseThrottle
 from rest_framework.views import APIView
 
 from API import lapse_claimgraph as cg
-from API import lapse_group, lapse_structure, lapse_wording
+from API import lapse_claim_rows, lapse_group, lapse_structure, lapse_wording
 from API.lapse_views import _as_of, _error, base_url, normalize_pid
 from API.search import get_searcher
 from API.search_sqlite import fts_quote, plain, tokens
@@ -333,7 +333,7 @@ def _quote(claim, start, end, span_text, id_name, part_id):
 def patent_facts(pid, rows):
     """What the rows of one patent need, from its claim rows: the independent claims, every key its claims mention with the
     claims that mention it and its first mention, and the claim_parts. None when the tree or a quote fails its check."""
-    graph = cg.build_patent(pid, claim_rows(rows))
+    graph = cg.build_patent(pid, claim_rows(lapse_claim_rows.read_once(rows)[0]))   # a repeated row read once (release AN)
     if cg.check_patent(graph):
         return None
     claims = graph["claims"]

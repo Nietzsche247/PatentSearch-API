@@ -27,9 +27,22 @@ the searcher decompresses on read and in its Python matchers, so the API sees pl
 Rows whose patent_id is not a granted patent in g_patent are dropped (the rule every table of the API layout
 follows); the count is logged per file. uuid is patent_id-<sequence> for claims and drawing descriptions and
 patent_id for the one-per-patent tables (upstream's uuids are database ids no bulk file carries).
+
+Repeated claim rows (release AN, PatentRef 1.31.0): within one patent, a g_claims row whose claim_number and normalized text
+(white space runs as one space, none at either end) repeat those of the row just before it (by claim_sequence) is the bulk
+file's copy of a claim, not a claim of its own, and is dropped (RepeatedClaims). PatentsView's g_claims_2020.tsv (its file of
+2022-10-26) repeats the last claim of every utility patent granted 2020-04-07 to 2020-06-30 at claim_sequence n, where USPTO's
+num_claims is n; the uuid rule above keeps such a row, since its sequence is its own. The order is claim_sequence's, whatever
+the file's (g_claims_2017 to g_claims_2021 interleave the rows of their patents), so each g_claims file is read twice: once to
+learn the copies, once to load. A row with the number of an earlier row and another text, a row with the text of an earlier
+row under another number, a row repeating an earlier row that is not the one just before it (the fragments of some old
+reissues PatentsView cut at a number inside a claim) and a row with no text stay. The count is logged per file and kept in
+_lapse_build (repeated_claims: the total, the files, the first examples); sources carries each file's count.
 """
 import argparse
+import array
 import csv
+import hashlib
 import io
 import json
 import multiprocessing as mp
@@ -125,35 +138,117 @@ def convert(table, r):
 _IDS = set()  # granted ids, set in the parent before the workers fork (inherited, never pickled)
 
 
-def producer(args):
-    """Worker: parse one zip, drop orphans, compress the text; put batches of (row tuple with the compressed
-    text, plain text) on the queue. Ends with ("done", table, file name, rows kept, orphans)."""
-    table, path, q, batch = args
-    ids = _IDS
-    ti = [c for c, _ in TEXT_SCHEMA[table]].index(TEXT_COLUMN[table])
-    buf, kept, orphans = [], 0, 0
+def norm_text(text):
+    """A claim text as the repeated-row rule compares it: each run of white space as one space, none at either end."""
+    return " ".join(text.split()) if text else ""
+
+
+LAST_ORDER = 2 ** 62   # the place of a row without a claim_sequence: after every numbered row
+
+
+class RepeatedClaims:
+    """The repeated claim row rule of one g_claims file (release AN): a row is a copy when its claim_number and normalized text
+    equal those of the row just before it among its patent's rows in claim_sequence order. The PatentsView files do not keep a
+    patent's rows together (g_claims_2017 to g_claims_2021 interleave them; checked 2026-12-11), so the file is read twice:
+    learn() keeps, per patent, each row's claim_sequence and a 16-byte digest of its number and normalized text (two arrays of
+    integers, about 30 bytes a row); settle() sorts each patent's rows by claim_sequence and names the copies; keep() is then
+    False for those rows, whatever the file's order. A repeat of an earlier row that is not the row just before it is no copy:
+    PatentsView's reading of some old reissues cuts claims at a number inside their text ("0.050 inches to 0.200 inches."), so
+    the same fragment comes again in several claims (32 rows of 15 reissues of 1983 to 2001, checked 2026-12-11). A row with no
+    text is never a copy and parts the rows around it; two rows of the same claim_sequence are one uuid, left to the uuid
+    rule."""
+
+    def __init__(self, examples=5):
+        self.learned = {}      # patent_id -> (orders, digest high halves, digest low halves)
+        self.copies = {}       # (patent_id, order) -> (claim_sequence of the row it repeats, digest high, digest low)
+        self.empty = 0         # rows without text, each given its own digest so it matches no row
+        self.dropped, self.examples, self.max_examples = 0, [], examples
+
+    @staticmethod
+    def order(sequence):
+        return sequence if isinstance(sequence, int) else LAST_ORDER
+
+    def digest(self, number, text):
+        t = norm_text(text)
+        if not t:
+            self.empty += 1
+            return 0, self.empty            # unique: a row without text matches no row
+        d = hashlib.blake2b(f"{(number or '').strip()}\x00{t}".encode("utf-8"), digest_size=16).digest()
+        return int.from_bytes(d[:8], "big"), int.from_bytes(d[8:], "big")
+
+    def learn(self, pid, number, sequence, text):
+        hi, lo = self.digest(number, text)
+        got = self.learned.get(pid)
+        if got is None:
+            got = self.learned[pid] = (array.array("q"), array.array("Q"), array.array("Q"))
+        got[0].append(self.order(sequence))
+        got[1].append(hi)
+        got[2].append(lo)
+
+    def settle(self):
+        for pid, (orders, his, los) in self.learned.items():
+            if len(orders) < 2:
+                continue
+            idx = sorted(range(len(orders)), key=orders.__getitem__)
+            for a, b in zip(idx, idx[1:]):
+                if orders[a] < orders[b] and his[a] == his[b] and los[a] == los[b]:
+                    self.copies[(pid, orders[b])] = (orders[a], his[b], los[b])
+        self.learned = {}
+
+    def keep(self, pid, number, sequence, text):
+        got = self.copies.get((pid, self.order(sequence))) if self.copies else None
+        if got is None or (got[1], got[2]) != self.digest(number, text):
+            return True
+        self.dropped += 1
+        if len(self.examples) < self.max_examples:
+            self.examples.append(f"{pid}-{sequence} (claim {(number or '').strip()}, as at sequence {got[0]})")
+        return False
+
+
+def records(path):
+    """The well-formed rows of one bulk zip as dicts keyed by its header."""
     zf = zipfile.ZipFile(path)
     with zf.open(zf.namelist()[0]) as f:
         rd = csv.reader(io.TextIOWrapper(f, encoding="utf-8", errors="replace", newline=""), delimiter="\t", quotechar='"')
         head = next(rd)
         for rec in rd:
-            if len(rec) != len(head):
-                continue
-            r = dict(zip(head, rec))
-            if r.get("patent_id") not in ids:
-                orphans += 1
-                continue
-            row = list(convert(table, r))
-            text = row[ti]
-            row[ti] = zlib.compress(text.encode("utf-8"), ZLEVEL) if text else None
-            buf.append((tuple(row), text))
-            kept += 1
-            if len(buf) >= batch:
-                q.put(("rows", table, Path(path).name, buf))
-                buf = []
+            if len(rec) == len(head):
+                yield dict(zip(head, rec))
+
+
+def producer(args):
+    """Worker: parse one zip, drop orphans and (g_claims, release AN) repeated claim rows, compress the text; put batches of
+    (row tuple with the compressed text, plain text) on the queue. A g_claims file is read twice: once for RepeatedClaims to
+    learn which rows repeat an earlier one, once to load. Ends with ("done", table, file name, rows kept, orphans, repeated
+    claim rows dropped, examples)."""
+    table, path, q, batch = args
+    ids = _IDS
+    ti = [c for c, _ in TEXT_SCHEMA[table]].index(TEXT_COLUMN[table])
+    rep = None
+    if table == "g_claims":
+        rep = RepeatedClaims()
+        for r in records(path):
+            if r.get("patent_id") in ids:
+                rep.learn(r["patent_id"], nz(r.get("claim_number")), to_int(r.get("claim_sequence")), nz(r.get("claim_text")))
+        rep.settle()
+    buf, kept, orphans = [], 0, 0
+    for r in records(path):
+        if r.get("patent_id") not in ids:
+            orphans += 1
+            continue
+        row = list(convert(table, r))
+        text = row[ti]
+        if rep is not None and not rep.keep(row[1], row[3], row[6], text):
+            continue
+        row[ti] = zlib.compress(text.encode("utf-8"), ZLEVEL) if text else None
+        buf.append((tuple(row), text))
+        kept += 1
+        if len(buf) >= batch:
+            q.put(("rows", table, Path(path).name, buf))
+            buf = []
     if buf:
         q.put(("rows", table, Path(path).name, buf))
-    q.put(("done", table, Path(path).name, kept, orphans))
+    q.put(("done", table, Path(path).name, kept, orphans, rep.dropped if rep else 0, rep.examples if rep else []))
     return Path(path).name
 
 
@@ -190,6 +285,7 @@ def load(out, bulk, desc_from, workers, only=None, log_fn=log):
     dups = {t: 0 for t in tables}       # identical copies of a row already in the table: dropped
     renamed = {t: 0 for t in tables}    # same key, different text: kept under the key plus "~2", "~3", ...
     dup_examples = {t: [] for t in tables}
+    repeats = {"g_claims": 0, "files": {}, "examples": []}   # release AN: repeated claim rows dropped by the parsers
     ti = {t: [c for c, _ in TEXT_SCHEMA[t]].index(TEXT_COLUMN[t]) for t in tables}
     per_file = {}  # file name -> [inserted, duplicates]
     ctx = mp.get_context("fork")
@@ -263,12 +359,21 @@ def load(out, bulk, desc_from, workers, only=None, log_fn=log):
             f[0] += inserted
             f[1] += len(recs) - inserted
         else:
-            _, t, name, kept, orphans = msg
+            _, t, name, kept, orphans, rep_n, rep_ex = msg
             files_done += 1
             ins_n, dup_n = per_file.get(name, [0, 0])
-            sources.append({"file": name, "table": t, "rows": kept, "orphans": orphans, "inserted": ins_n, "duplicates": dup_n})
+            src = {"file": name, "table": t, "rows": kept, "orphans": orphans, "inserted": ins_n, "duplicates": dup_n}
+            if t == "g_claims":
+                src["repeated_claims"] = rep_n
+                if rep_n:
+                    repeats["g_claims"] += rep_n
+                    repeats["files"][name] = rep_n
+                    repeats["examples"] += rep_ex[:max(0, 5 - len(repeats["examples"]))]
+            sources.append(src)
             log_fn(f"  {name}: {kept:,} rows, {orphans:,} orphans dropped, {ins_n:,} inserted"
-                   + (f", {dup_n:,} identical duplicates dropped" if dup_n else "") + f" ({files_done}/{len(jobs)}, {time.time() - t0:.0f}s)")
+                   + (f", {dup_n:,} identical duplicates dropped" if dup_n else "")
+                   + (f", {rep_n:,} repeated claim rows dropped" if rep_n else "")
+                   + f" ({files_done}/{len(jobs)}, {time.time() - t0:.0f}s)")
             if ins_n + dup_n != kept:
                 raise RuntimeError(f"{name}: the parser kept {kept:,} rows but the writer saw {ins_n + dup_n:,}")
             out.commit()
@@ -284,7 +389,11 @@ def load(out, bulk, desc_from, workers, only=None, log_fn=log):
         if dups[t] or renamed[t]:
             log_fn(f"  {t}: {dups[t]:,} identical duplicates dropped (first: {', '.join(dup_examples[t])}); "
                    f"{renamed[t]:,} rows sharing a key with a different text kept under key~n")
-    return counts, sources, dups, renamed
+    if "g_claims" in tables:
+        log_fn(f"  g_claims: {repeats['g_claims']:,} repeated claim rows dropped"
+               + (f" ({', '.join(f'{n} {k:,}' for n, k in sorted(repeats['files'].items()))}; first: {', '.join(repeats['examples'])})"
+                  if repeats["g_claims"] else ""))
+    return counts, sources, dups, renamed, repeats
 
 
 def make_indexes(out, tables):
@@ -355,7 +464,7 @@ def main():
     out.execute("pragma cache_size=-4000000")
     out.execute("pragma temp_store=file")
     create_schema(out)
-    counts, sources, dups, renamed = load(out, a.bulk, a.desc_from, a.workers, tables)
+    counts, sources, dups, renamed, repeats = load(out, a.bulk, a.desc_from, a.workers, tables)
     for t in tables:  # the table holds exactly what the writer counted (a silent insert failure stops the build)
         n = out.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]
         if n != counts[t]:
@@ -369,7 +478,8 @@ def main():
                     [("built_at", time.strftime("%Y-%m-%d %H:%M:%S")), ("kind", "text"), ("index_set", INDEX_SET),
                      ("desc_from", str(a.desc_from)), ("zlib_level", str(ZLEVEL)),
                      ("fts_detail", json.dumps({t: FTS_DETAIL[t] for t in tables})),
-                     ("row_counts", json.dumps(counts)), ("duplicates", json.dumps(dups)), ("renamed", json.dumps(renamed)), ("sources", json.dumps(sources))])
+                     ("row_counts", json.dumps(counts)), ("duplicates", json.dumps(dups)), ("renamed", json.dumps(renamed)),
+                     ("repeated_claims", json.dumps(repeats)), ("sources", json.dumps(sources))])
     out.commit()
     out.close()
     if os.path.exists(a.out):

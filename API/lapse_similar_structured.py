@@ -40,7 +40,7 @@ from collections import OrderedDict
 from rest_framework import status as http
 from rest_framework.response import Response
 
-from API import lapse_structure
+from API import lapse_claim_rows, lapse_structure
 from API.lapse_claimgraph import claimgraph, find_mentions
 from API.lapse_views import _as_of, _error, select_terms
 from API.search_sqlite import fts_quote, tokens
@@ -190,7 +190,7 @@ def candidates(searcher, con, text, weighed, total):
 def patent_keys(pid, rows):
     """{key: location} of the terms the patent's claims introduce, or None when the tree fails its check. The location is
     the first independent claim that introduces the key, else the first claim: {"claim", "text", "start", "end"}."""
-    graph = claimgraph.build_patent(pid, lapse_structure.claim_rows(rows))
+    graph = claimgraph.build_patent(pid, lapse_structure.claim_rows(lapse_claim_rows.read_once(rows)[0]))   # release AN
     if claimgraph.validate_patent(graph):
         return None
     best = {}

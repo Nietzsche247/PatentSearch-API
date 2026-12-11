@@ -119,9 +119,10 @@ def test_shape_and_versions(client, keys, env):
     assert r["Content-Type"] == "application/json"
     js = r.json()
     assert list(js) == ["error", "patent_id", "patent_unit_id", "counts_version", "structure_version", "generator", "data_version",
-                        "text_data_version", "as_of", "counts", "claim_counts"]
+                        "text_data_version", "as_of", "counts", "claim_counts", "flags"]
     assert js["error"] is False and js["patent_id"] == "10034028" and js["patent_unit_id"] == "US10034028"
-    assert js["counts_version"] == claim_counts.COUNTS_VERSION == "1"
+    assert js["counts_version"] == claim_counts.COUNTS_VERSION == "2"   # release AN: a repeated claim row counted once
+    assert js["flags"] == []
     assert js["structure_version"] == lapse_claimgraph.STRUCTURE_VERSION == "2"
     assert js["generator"] == lapse_claimgraph.GENERATOR == "claimgraph " + lapse_claimgraph.__version__
     assert js["data_version"] == DATA_VERSION == r["X-Data-Version"]

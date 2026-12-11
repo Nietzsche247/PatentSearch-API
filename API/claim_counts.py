@@ -17,13 +17,19 @@ or closing bracket, or after an opening bracket, so the long text's spacing of p
 Both rules were checked against the USPTO files on 1,000 random grants of 1976 to 2014 (lane Z-B's handoff of
 2026-10-29). A claim whose whole text is a cancellation note ("2. (canceled)") is counted in cancelled_claims and left out
 of every other count, as the USPTO dataset leaves cancelled claims out.
+
+Counts version 2 (release AN, PatentRef 1.31.0): a claim row that repeats the claim_number and text of the row just before it is
+the long text's copy of that claim and is counted once (API/lapse_claim_rows.py; flags() names each such copy). Version 1 counted it as a
+claim of its own: 91,249 utility patents granted 2020-04-07 to 2020-06-30 had one claim too many there, from PatentsView's
+g_claims_2020.tsv.
 """
 import re
 import zlib
 
+from API import lapse_claim_rows
 from API.lapse_claimgraph import GENERATOR, STRUCTURE_VERSION, ClaimRow, build_patent, validate_patent
 
-COUNTS_VERSION = "1"
+COUNTS_VERSION = "2"
 
 _CANCEL = re.compile(r"[(\[]?\s*(?:cancell?ed|deleted)\s*[)\]]?[\s.]*", re.I)
 _CONSISTING = re.compile(r"\bconsisting\b", re.I)
@@ -288,9 +294,18 @@ def counts_of_graph(graph):
     return patent_counts(per_claim), per_claim
 
 
+def flags(rows):
+    """The copies counted once (counts version 2): one {"code": "repeated_claim_row", "number", "sequence",
+    "same_as_sequence"} per txt.g_claims row that repeats the claim_number and text of the row just before it; [] for a patent
+    without one."""
+    return lapse_claim_rows.read_once(rows, text=text_of)[1]
+
+
 def counts_from_rows(patent_id, rows):
     """The counts of one patent from its txt.g_claims rows: (patent counts, claim counts, []), or (None, None, problems)
-    when the claim tree fails claimgraph's own check (no count of a tree that fails it is ever given out)."""
+    when the claim tree fails claimgraph's own check (no count of a tree that fails it is ever given out). A row that repeats
+    the claim_number and text of the row just before it is counted once (counts version 2, flags())."""
+    rows = lapse_claim_rows.read_once(rows, text=text_of)[0]
     graph = build_patent(patent_id, claim_rows(rows))
     problems = validate_patent(graph)
     if problems:
@@ -324,4 +339,4 @@ def dictionary_rows():
 
 __all__ = ["COUNTS_VERSION", "STRUCTURE_VERSION", "GENERATOR", "PATENT_FIELDS", "CLAIM_FIELDS", "PATENT_FIELD_NAMES",
            "CLAIM_FIELD_NAMES", "TSV_COLUMNS", "text_of", "claim_rows", "claim_counts", "patent_counts", "counts_of_graph",
-           "counts_from_rows", "tsv_value", "tsv_line", "dictionary_rows"]
+           "counts_from_rows", "flags", "tsv_value", "tsv_line", "dictionary_rows"]
