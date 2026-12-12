@@ -37,7 +37,19 @@ block and configs word for word): the release the page names and its plan mode s
 README's (4,955 tokens a session in the default mode and 623 in plan mode, where 0.6.0's plan mode cost 599), and the two plan
 mode tools carry the limits 0.6.1's descriptions give (30,000 characters of a search_api answer; 40,000 characters and 120
 seconds of a plan). The page no longer names 0.6.0.
+
+Release AO (PatentRef 1.32.0) adds the hosted endpoint: PatentRef runs patentref-mcp 0.7.0 in hosted mode at
+https://patentref.io/mcp (the unit patentref-mcp.service, ops/mcp/ in the patentref repo). The section "Connect by URL" gives
+the URL, the key header (X-Api-Key, or Authorization: Bearer and the key), the tools that answer without a key and the
+numbers of the keyless allowance, read when the page is made from the hosted server's own config file
+(settings.LAPSE_MCP_HOSTED_CONFIG; never typed here: the page leaves the numbers out when the file cannot be read), and
+the line that adds it to Claude Code. MCP_RELEASE becomes 0.7.0, the release the hosted endpoint runs; the local install
+lines, the tools and plan mode are those of 0.6.1 and 0.7.0 alike, so PYPI_RELEASES names both: the kit refuses a deploy
+while PyPI's newest patentref-mcp is neither (0.7.0 goes to PyPI on Aaron's go, before or after this release). The token
+table gains 0.7.0's rows (the default mode and the hosted endpoint, measured 2026-12-12).
 """
+import json
+import os
 import re
 import unicodedata
 
@@ -57,7 +69,12 @@ REGISTRY_LISTED = "2026-11-05"   # the day the MCP Registry began to list the se
 MCP_LICENSE = "MIT"              # PyPI's license_expression for 0.4.0, 0.4.1 and 0.5.0
 TOOLS_COUNT = 19                 # the tools of patentref-mcp 0.5.0, 0.6.0 and 0.6.1 in the default mode (15 in 0.4.0 and 0.4.1)
 S1D_TOOLS_FROM = "0.5.0"         # the release of patentref-mcp that adds the four S1-D tools
-MCP_RELEASE = "0.6.1"            # release AM: the release of patentref-mcp this page describes (PyPI's newest when AM was built)
+MCP_RELEASE = "0.7.0"            # release AO: the release of patentref-mcp the hosted endpoint runs, the newest this page describes
+PYPI_RELEASES = ("0.6.1", "0.7.0")   # release AO: PyPI's newest patentref-mcp may be either while this page is served (their
+                                     # local install lines, tools and plan mode are the same); the kit refuses any other
+HOSTED_URL = "https://patentref.io/mcp"
+HOSTED_CLAUDE_CODE = 'claude mcp add --transport http patentref https://patentref.io/mcp --header "X-Api-Key: YOUR_KEY"'
+HOSTED_KEYLESS_TOOLS = ("check_patent_status", "similar_patents", "search_patents")   # the tools hosted mode may answer keyless
 PLAN_FROM = "0.6.0"              # the release of patentref-mcp that adds plan mode (release AM: the page names MCP_RELEASE, not this)
 
 # The README's lines, word for word (its Run block and its Claude Desktop config). The Claude Code and Cursor blocks follow
@@ -117,14 +134,16 @@ PLAN_TOOLS = (
     ("run_plan(steps)", "GET paths under /api/v1/ (key)",
      "sends a plan of up to 20 steps, in order, each one GET request to a path search_api gave, following up to 5 pages; the server sends the requests itself with the key in X-Api-Key, never to another host, and returns each step's status, rows cut to the fields asked for, the next cursor or the API's error; a 403 or 429 stops the plan, as do 40,000 characters of answer and 120 seconds; the plan is data and runs no code"),
 )
-TOKENS = (   # (what, tools/list, instructions, per session), tiktoken 0.14.0, cl100k_base, the 0.6.1 README (0.6.1 measured 2026-12-01, 0.5.0 2026-11-28)
+TOKENS = (   # (what, tools/list, instructions, per session), tiktoken 0.14.0, cl100k_base, the 0.7.0 README (0.7.0 measured 2026-12-12, 0.6.1 2026-12-01, 0.5.0 2026-11-28)
     ("patentref-mcp 0.5.0, 19 tools", "7,129", "423", "7,552"),
     ("patentref-mcp 0.6.1, default mode, 19 tools", "4,756", "199", "4,955"),
-    ("patentref-mcp 0.6.1, plan mode, 2 tools", "436", "187", "623"),
+    ("patentref-mcp 0.7.0, default mode, 19 tools", "4,756", "212", "4,968"),
+    ("patentref-mcp 0.7.0 at https://patentref.io/mcp, 19 tools", "4,882", "273", "5,155"),
+    ("patentref-mcp 0.6.1 and 0.7.0, plan mode, 2 tools", "436", "187", "623"),
 )
-TOKEN_METHOD = ("Measured on 2026-12-01 (0.5.0 on 2026-11-28) with tiktoken 0.14.0 and its cl100k_base encoding, as the patentref-mcp 0.6.1 README "
-                "gives it: the server started over stdio with no key, as an MCP client starts it (MCP Python SDK 1.30.0), the tools "
-                "listed, each tool dumped with model_dump(mode=\"json\", exclude_none=True), and the tools/list JSON (compact, "
+TOKEN_METHOD = ("Measured on 2026-12-12 (0.6.1 on 2026-12-01, 0.5.0 on 2026-11-28) with tiktoken 0.14.0 and its cl100k_base encoding, as "
+                "the patentref-mcp 0.7.0 README gives it: the server started over stdio with no key, as an MCP client starts it (MCP "
+                "Python SDK 1.30.0; the hosted endpoint's list from a server built in hosted mode), the tools listed, each tool dumped with model_dump(mode=\"json\", exclude_none=True), and the tools/list JSON (compact, "
                 "json.dumps with separators \",\" and \":\") and the instructions string counted. Other tokenizers count "
                 "differently, so read the numbers as a comparison.")
 # the README's note on Code Mode clients, in short (both are in the section "Code Mode clients" of the 0.6.0 and 0.6.1 READMEs)
@@ -164,6 +183,44 @@ def _structure_version():
         return None
 
 
+_hosted_cache = {"sig": None, "numbers": None}
+
+
+def hosted_allowance():
+    """The numbers of the hosted endpoint's keyless allowance, read from its config file (settings.LAPSE_MCP_HOSTED_CONFIG,
+    patentref-mcp's hosted.json): {per_address_day, per_session_day, per_platform_day, all_day, search_size_max,
+    similar_n_max, platforms}, each a whole number (platforms: the names); None when the file is missing, unreadable or
+    not as patentref-mcp reads it. Read again when the file changes."""
+    from django.conf import settings
+
+    path = str(getattr(settings, "LAPSE_MCP_HOSTED_CONFIG", "") or "")
+    try:
+        st = os.stat(path)
+        sig = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    if _hosted_cache["sig"] == sig:
+        return _hosted_cache["numbers"]
+    defaults = {"per_session_day": 5, "per_address_day": 5, "per_platform_day": 300, "all_day": 1000, "search_size_max": 10,
+                "similar_n_max": 10}   # patentref-mcp 0.7.0's own defaults (hosted.DEFAULTS) for a number the file leaves out
+    numbers = None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+        kl = {**defaults, **(raw.get("keyless") or {})}
+        numbers = {k: kl[k] for k in defaults}
+        if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in numbers.values()):
+            numbers = None
+        else:
+            plats = raw.get("platforms", {"claude": [], "chatgpt": []})
+            numbers["platforms"] = sorted(str(k) for k in plats) if isinstance(plats, dict) else []
+            numbers = {k: (f"{v:,}" if isinstance(v, int) else v) for k, v in numbers.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        numbers = None
+    _hosted_cache["sig"], _hosted_cache["numbers"] = sig, numbers
+    return numbers
+
+
 def agents_context():
     from lapse_accounts import metering
     from lapse_accounts.models import PLAN_FREE
@@ -178,7 +235,10 @@ def agents_context():
             "registry_name": REGISTRY_NAME, "registry_listed": REGISTRY_LISTED, "tools_count": TOOLS_COUNT,
             "s1d_tools_from": S1D_TOOLS_FROM, "mcp_license": MCP_LICENSE, "preview": previews.agents_page(),   # release AE: the link preview
             "mcp_release": MCP_RELEASE, "plan_from": PLAN_FROM, "plan_tools": PLAN_TOOLS, "tokens": TOKENS,   # release AK
-            "token_method": TOKEN_METHOD, "code_mode": CODE_MODE}
+            "token_method": TOKEN_METHOD, "code_mode": CODE_MODE,
+            # release AO: the hosted endpoint
+            "hosted_url": HOSTED_URL, "hosted_claude_code": HOSTED_CLAUDE_CODE, "hosted_keyless_tools": HOSTED_KEYLESS_TOOLS,
+            "hosted": hosted_allowance()}
 
 
 @csrf_exempt   # a POST is refused (405) by the method rule below, never by a CSRF page

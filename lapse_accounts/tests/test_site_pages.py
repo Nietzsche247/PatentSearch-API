@@ -164,10 +164,11 @@ def test_the_agents_page_says_what_the_canvas_says(client):
             "facts of the data it is reading, each answer stamped with X-Data-Version. Nothing PatentRef returns is a legal "
             "conclusion; every answer describes the text as printed.") in v
     # release AH: no PyPI release of its own (the project page names the newest), so the line reads true before 0.5.0 is on
-    # PyPI and after; release AK named 0.6.0 and release AM names 0.6.1, PyPI's newest when each was built (the kit refuses while
-    # PyPI's newest is another)
-    assert ("Registry: io.github.patentref/patentref-mcp (listed 2026-11-05) · PyPI patentref-mcp 0.6.1 · MIT · a local stdio "
-            "package, no hosted endpoint") in v
+    # PyPI and after; release AK named 0.6.0 and release AM 0.6.1, PyPI's newest when each was built; release AO names the
+    # hosted endpoint and the release it runs, 0.7.0, and no PyPI release again (PyPI's newest may be 0.6.1 or 0.7.0: the kit
+    # refuses any other, site_pages.PYPI_RELEASES)
+    assert ("Registry: io.github.patentref/patentref-mcp (listed 2026-11-05) · PyPI patentref-mcp · MIT · a local package, and a "
+            "hosted endpoint at https://patentref.io/mcp (patentref-mcp 0.7.0)") in v
     assert '<a href="https://pypi.org/project/patentref-mcp/">PyPI patentref-mcp</a>' in h
     assert "0.4.0" not in v and "pypi.org/project/patentref-mcp/0." not in h
     for heading in ("Install", "Tools", "Key rule and limits", "Machine-readable"):
@@ -176,8 +177,9 @@ def test_the_agents_page_says_what_the_canvas_says(client):
     assert (f"Every data request carries X-Api-Key; without it the API answers 403. A free key allows {monthly:,} requests a month "
             f"and {per_minute} a minute. Identify a scripted client in its User-Agent with a name and a way to reach you, so the "
             f"operator can contact a runaway client.") in v
-    # coordinator fix 1: no hosted MCP endpoint is named; the approved PyPI sentence is not on the page
-    assert "/mcp/" not in h and "Also answers" not in h and not re.search(r"patentref\.io/mcp", h)
+    # coordinator fix 1: no hosted MCP endpoint was named until release AO, which names https://patentref.io/mcp (and no other
+    # address of it); the approved PyPI sentence is not on the page
+    assert "/mcp/" not in h and "Also answers" not in h and set(re.findall(r"patentref\.io/mcp\S*?(?=[<\s\",])", h)) == {"patentref.io/mcp"}
     assert README.split("\n\n")[2] not in v and "we know of" not in v
     # the rail names only files this site serves
     assert "/docs/llms.txt" not in h and "page.html.md" not in h and "describedby" not in h

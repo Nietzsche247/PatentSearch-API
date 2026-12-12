@@ -353,7 +353,9 @@ def own_key_prefixes():
     this process by _own_key() and not kept, and neither a key nor a prefix is printed or logged. A file that is missing
     or unreadable gives no prefix, and that key's requests then count. Release AG adds the keys of accounts on the operator's
     own email domains (own_account_prefixes); release AH the keys named as the service's own tools name theirs, revoked ones
-    included (own_named_prefixes), and the operator's own list of addresses and prefixes (own_listed_prefixes)."""
+    included (own_named_prefixes), and the operator's own list of addresses and prefixes (own_listed_prefixes). Release AO adds
+    the prefix the request log gives the hosted MCP server's keyless answers (lapse_accounts/keyless_lane.py KEYLESS_PREFIX):
+    they are not usage, so they are left out of the same figures and counted with the service's own requests."""
     now = time.time()
     with _lock:
         if now - _own_cache["at"] < OWN_KEY_SECONDS:
@@ -369,7 +371,8 @@ def own_key_prefixes():
 def own_key_rules():
     """{rule: the prefixes it names} for own_key_prefixes(), and for manage.py own_keys, which prints the counts only:
     files (the operator key and the entries of LAPSE_OWN_KEY_EXTRA_FILES, or LAPSE_OWN_KEY_FILES), domains
-    (LAPSE_OWN_ACCOUNT_DOMAINS), names (LAPSE_OWN_KEY_NAMES) and list (LAPSE_OWN_KEYS_LIST)."""
+    (LAPSE_OWN_ACCOUNT_DOMAINS), names (LAPSE_OWN_KEY_NAMES), list (LAPSE_OWN_KEYS_LIST) and, from release AO, keyless (the
+    hosted MCP server's keyless answers)."""
     files = getattr(settings, "LAPSE_OWN_KEY_FILES", None)
     if files is None:
         files = [f for f in (os.environ.get("LAPSE_API_KEY_FILE"),) if f] + list(getattr(settings, "LAPSE_OWN_KEY_EXTRA_FILES", None) or [])
@@ -378,10 +381,14 @@ def own_key_rules():
         key = _own_key(entry)
         if key and "." in key:  # the form keys have here (prefix.secret); anything else is not compared
             by_file.add(key.split(".", 1)[0][:16])
+    from lapse_accounts.keyless_lane import KEYLESS_PREFIX
+
     return {"files": by_file,
             "domains": own_account_prefixes(getattr(settings, "LAPSE_OWN_ACCOUNT_DOMAINS", None) or ()),
             "names": own_named_prefixes(getattr(settings, "LAPSE_OWN_KEY_NAMES", None) or ()),
-            "list": own_listed_prefixes(getattr(settings, "LAPSE_OWN_KEYS_LIST", None) or "")}
+            "list": own_listed_prefixes(getattr(settings, "LAPSE_OWN_KEYS_LIST", None) or ""),
+            # release AO: the hosted MCP server's keyless answers (lapse_accounts/keyless_lane.py), left out like the above
+            "keyless": {KEYLESS_PREFIX}}
 
 
 def request_figures(path, since, api_prefix="/api/v1/", meta_prefix="/api/v1/meta/", own=None):

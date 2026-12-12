@@ -187,20 +187,24 @@ def test_the_record_page_holds_its_number_in_the_box():
 
 # ---------------------------------------------------------------- the Agents page: plan mode and the tokens
 
-def test_the_agents_page_names_0_6_1_its_plan_mode_and_the_tokens(client):
-    # release AM: patentref-mcp 0.6.1 where the page named 0.6.0 (0.6.0's plan mode cost 599 tokens, 0.6.1's 623)
+def test_the_agents_page_names_0_7_0_its_plan_mode_and_the_tokens(client):
+    # release AM: patentref-mcp 0.6.1 where the page named 0.6.0 (0.6.0's plan mode cost 599 tokens, 0.6.1's 623); release AO:
+    # 0.7.0, the release the hosted endpoint runs; the plan mode sentence names the release that brought it (0.6.0), and the
+    # registry line no PyPI release (PyPI's newest may be 0.6.1 or 0.7.0 while the page is served)
     r = client.get("/agents/")
     h = r.content.decode("utf-8")
     v = visible(h)
-    assert site_pages.MCP_RELEASE == "0.6.1" and site_pages.PLAN_FROM == "0.6.0"
-    assert "0.6.0" not in h and "599" not in v and "patentref-mcp 0.6.1 has two modes." in v and "PyPI patentref-mcp 0.6.1 " in v
+    assert site_pages.MCP_RELEASE == "0.7.0" and site_pages.PLAN_FROM == "0.6.0" and site_pages.PYPI_RELEASES == ("0.6.1", "0.7.0")
+    assert "599" not in v and "patentref-mcp (from 0.6.0) has two modes." in v and "PyPI patentref-mcp · MIT" in v
     assert re.search(r'<h2 id="ag-plan-h">Plan mode</h2>', h) and "PATENTREF_MCP_MODE=plan" in v
     rows = re.findall(r'<tr><th scope="row">([^<]+)</th><td class="num">([^<]+)</td><td class="num">([^<]+)</td><td class="num">([^<]+)</td></tr>', h)
     assert rows == [("patentref-mcp 0.5.0, 19 tools", "7,129", "423", "7,552"), ("patentref-mcp 0.6.1, default mode, 19 tools", "4,756", "199", "4,955"),
-                    ("patentref-mcp 0.6.1, plan mode, 2 tools", "436", "187", "623")]
+                    ("patentref-mcp 0.7.0, default mode, 19 tools", "4,756", "212", "4,968"),
+                    ("patentref-mcp 0.7.0 at https://patentref.io/mcp, 19 tools", "4,882", "273", "5,155"),
+                    ("patentref-mcp 0.6.1 and 0.7.0, plan mode, 2 tools", "436", "187", "623")]   # release AO: 0.7.0's rows (its README)
     for _, a, b, c in rows:
         assert int(a.replace(",", "")) + int(b.replace(",", "")) == int(c.replace(",", ""))
-    assert "tiktoken 0.14.0 and its cl100k_base encoding" in v and "read the numbers as a comparison" in v and "Measured on 2026-12-01" in v
+    assert "tiktoken 0.14.0 and its cl100k_base encoding" in v and "read the numbers as a comparison" in v and "Measured on 2026-12-12" in v
     plan = h.split('<h2 id="ag-plan-h">', 1)[1].split("</section>", 1)[0]
     assert "search_api(query, limit)" in plan and "run_plan(steps)" in plan and "runs no code" in plan
     assert "an answer stops at 30,000 characters" in plan and "as do 40,000 characters of answer and 120 seconds" in plan   # release AM: 0.6.1's limits

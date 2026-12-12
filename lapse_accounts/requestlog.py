@@ -17,6 +17,10 @@ hour. The file is WAL mode so the status page can read it while the workers writ
 Nothing secret is stored: the key prefix is the 8 characters the usage endpoint already shows, the path has
 no query string.
 
+Release AO (PatentRef 1.32.0): a request answered by the hosted MCP server's keyless lane (lapse_accounts/keyless_lane.py)
+is written with the prefix keyless_lane.KEYLESS_PREFIX, which no key can have and which own_key_prefixes() names, so the
+figures leave the lane's answers out the way they leave out the service's own requests.
+
 The structure layer's usage counter (release X, the S1 tripwire): a request under STRUCTURE_PREFIX also gets one row in
 
   structure_log(ts REAL, status INTEGER, prefix TEXT, path TEXT, client TEXT)
@@ -217,6 +221,10 @@ class RequestLogMiddleware:
         ms = (time.perf_counter() - t0) * 1000.0
         key = request.META.get("HTTP_X_API_KEY") or ""
         prefix = key.split(".", 1)[0][:16] if key else ""
+        if getattr(request, "_lapse_keyless_lane", False):   # release AO: the hosted MCP server's keyless lane, not usage
+            from lapse_accounts.keyless_lane import KEYLESS_PREFIX
+
+            prefix = KEYLESS_PREFIX
         try:
             ts, st, path = time.time(), int(response.status_code), request.path[:200]
             srow = None

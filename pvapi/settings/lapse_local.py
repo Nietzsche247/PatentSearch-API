@@ -136,6 +136,14 @@ INSTALLED_APPS = list(INSTALLED_APPS) + ["django.contrib.humanize", "lapse_accou
 ROOT_URLCONF = "lapse_accounts.root_urls"
 # RequestLogMiddleware first, so its clock covers everything below it (gate 5.4 dashboard)
 MIDDLEWARE = ["lapse_accounts.requestlog.RequestLogMiddleware"] + MIDDLEWARE + ["lapse_accounts.middleware.MeteringMiddleware", "lapse_accounts.abuse.AbuseLimitMiddleware"]
+# Release AO (PatentRef 1.32.0): the hosted MCP server's keyless lane, last so every other middleware handles its requests as
+# usual (lapse_accounts/keyless_lane.py): the header X-PatentRef-Keyless from these addresses only (the box itself; the web
+# server's container speaks from its own network and removes the header from every request it passes on)
+MIDDLEWARE = MIDDLEWARE + ["lapse_accounts.keyless_lane.KeylessLaneMiddleware"]
+LAPSE_KEYLESS_LANE_FROM = tuple(a.strip() for a in os.environ.get("LAPSE_KEYLESS_LANE_FROM", "127.0.0.1,::1").split(",") if a.strip())
+# Release AO: the hosted MCP server's config file (patentref-mcp hosted mode; ops/mcp/hosted.json of the patentref repo, installed
+# by ops/mcp/install.sh), read by the Agents page for the numbers of the keyless allowance; absent: the page leaves them out
+LAPSE_MCP_HOSTED_CONFIG = os.environ.get("LAPSE_MCP_HOSTED_CONFIG", "/etc/patentref-mcp/hosted.json")
 LAPSE_REQUEST_LOG = os.environ.get("LAPSE_REQUEST_LOG", "1") == "1"   # per-request rows (ts, status, ms, prefix, path) in the usage-log file
 # Status page inputs (lapse_accounts/status.py); defaults are the box paths from ops/refresh.md and ops/backup.md
 LAPSE_STATUS_PATHS = {

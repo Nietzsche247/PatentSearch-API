@@ -106,13 +106,14 @@ def test_own_key_rules_and_the_command_give_counts_only(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "LAPSE_OWN_KEYS_LIST", str(f), raising=False)
     monkeypatch.setattr(settings, "LAPSE_OWN_KEY_FILES", [], raising=False)
     rules = status.own_key_rules()
-    assert set(rules) == {"files", "domains", "names", "list"} and p in rules["domains"] and q in rules["list"]
+    assert set(rules) == {"files", "domains", "names", "list", "keyless"} and p in rules["domains"] and q in rules["list"]   # release AO: keyless
     monkeypatch.setattr(status, "_own_cache", {"at": 0.0, "prefixes": frozenset()})
     assert {p, q} <= status.own_key_prefixes()
     out = StringIO()
     call_command("own_keys", "--days", "30", stdout=out)
     js = json.loads(out.getvalue())
-    assert set(js["rules"]) == {"files", "domains", "names", "list"} and js["rules"]["domains"] >= 1 and js["rules"]["list"] >= 1
+    assert set(js["rules"]) == {"files", "domains", "names", "list", "keyless"} and js["rules"]["domains"] >= 1 and js["rules"]["list"] >= 1
+    assert js["rules"]["keyless"] == 1   # release AO: the keyless lane's prefix
     assert js["own_prefixes"] >= 2 and js["list_file"] == "present"
     text = out.getvalue()
     assert p not in text and q not in text and "omnipools" not in text and "example.test" not in text

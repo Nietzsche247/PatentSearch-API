@@ -179,24 +179,29 @@ def test_request_figures_count_documented_501s_and_own_requests_apart(tmp_path):
     assert f["requests"] == 11 and f["own_requests"] == 0 and f["not_served"] == 5 and f["server_errors"] == 3
 
 
+from lapse_accounts.keyless_lane import KEYLESS_PREFIX  # noqa: E402  (release AO)
+
+KL = {KEYLESS_PREFIX}   # release AO: own_key_prefixes() names the keyless lane's prefix beside the keys
+
+
 def test_own_key_prefixes_from_the_operator_key_file(tmp_path, monkeypatch):
     monkeypatch.setattr(status, "_own_cache", {"at": 0.0, "prefixes": frozenset()})
     k = tmp_path / "test_api_key.txt"
     k.write_text("abcd1234.notarealsecretvalue\n")
     monkeypatch.setattr(settings, "LAPSE_OWN_KEY_FILES", None, raising=False)
     monkeypatch.setenv("LAPSE_API_KEY_FILE", str(k))
-    assert status.own_key_prefixes() == {"abcd1234"}
+    assert status.own_key_prefixes() - KL == {"abcd1234"}
     k.write_text("rotated9.another\n")  # read again only after OWN_KEY_SECONDS
-    assert status.own_key_prefixes() == {"abcd1234"}
+    assert status.own_key_prefixes() - KL == {"abcd1234"}
     monkeypatch.setattr(status, "_own_cache", {"at": 0.0, "prefixes": frozenset()})
-    assert status.own_key_prefixes() == {"rotated9"}
+    assert status.own_key_prefixes() - KL == {"rotated9"}
     for files, want in (([str(tmp_path / "missing.txt")], set()), ([str(k)], {"rotated9"})):
         monkeypatch.setattr(status, "_own_cache", {"at": 0.0, "prefixes": frozenset()})
         monkeypatch.setattr(settings, "LAPSE_OWN_KEY_FILES", files, raising=False)
-        assert status.own_key_prefixes() == want
+        assert status.own_key_prefixes() - KL == want
     k.write_text("nodotinthisline\n")  # never compare a whole key
     monkeypatch.setattr(status, "_own_cache", {"at": 0.0, "prefixes": frozenset()})
-    assert status.own_key_prefixes() == set()
+    assert status.own_key_prefixes() - KL == set()
 
 
 def test_own_key_prefixes_add_the_probe_key_file_and_the_beta_env_file(tmp_path, monkeypatch, capsys, caplog):
@@ -213,7 +218,9 @@ def test_own_key_prefixes_add_the_probe_key_file_and_the_beta_env_file(tmp_path,
 
     def prefixes():
         monkeypatch.setattr(status, "_own_cache", {"at": 0.0, "prefixes": frozenset()})
-        return status.own_key_prefixes()
+        got = status.own_key_prefixes()
+        assert KEYLESS_PREFIX in got   # release AO: the keyless lane's prefix, always among the own
+        return got - KL
 
     monkeypatch.setattr(settings, "LAPSE_OWN_KEY_FILES", None, raising=False)
     monkeypatch.setattr(settings, "LAPSE_OWN_KEY_EXTRA_FILES", extra, raising=False)
