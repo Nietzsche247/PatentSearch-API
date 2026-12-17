@@ -4,7 +4,8 @@ from django.urls import URLResolver, include, path, re_path
 
 from API import (lapse_brief, lapse_extract, lapse_filing, lapse_rules, lapse_structure, lapse_structure_counts,
                  lapse_structure_s1d, lapse_triage, lapse_views)
-from lapse_accounts import demo, filing_pages, legal, mail, public, question_pages, site_pages, swagger, triage_page, waitlist
+from lapse_accounts import (demo, filing_pages, legal, mail, public, question_pages, site_pages, skills_page, swagger, triage_page,
+                            waitlist)
 from pvapi.urls import urlpatterns as upstream_urlpatterns
 
 
@@ -90,6 +91,9 @@ urlpatterns = [
     # rule, the machine-readable files), and the record page's address without a number, a temporary redirect to the docs
     re_path(r"^agents/?$", site_pages.agents, name="agents"),
     re_path(r"^p/?$", site_pages.record_index, name="record-index"),
+    # wave 19 (checklist gate 14.3; lapse_accounts/skills_page.py): the skills page, each free agent skill PatentRef publishes
+    # with its source in the public skills repository; no key
+    re_path(r"^skills/?$", skills_page.page, name="skills"),
     # release AI (1.26.0; lapse_accounts/filing_pages.py): the filing hub, one page per office and the files the pages read
     # (each office's public data file and the exchange rates); no key
     re_path(r"^filing/?$", filing_pages.hub, name="filing-hub"),

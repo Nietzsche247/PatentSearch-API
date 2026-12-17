@@ -1,0 +1,57 @@
+{% extends "lapse_accounts/base.html" %}
+{% block title %}Skills: free agent skills for US patent data{% endblock %}
+{% block head %}<meta name="description" content="{{ description }}">
+  <link rel="canonical" href="{{ site }}/skills/">{% endblock %}
+{% block css %}
+    /* the skills page (wave 19, gate 14.3): tokens only, so light and dark come from _tokens.css; no colour, font or image
+       of its own */
+    .sk-main { max-width: var(--maxw); }
+    .sk-main > * { margin-bottom: var(--s-4); }
+    .sk-list { list-style: none; padding: 0; margin: 0; }
+    .sk-skill { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s-3); }
+    .sk-skill h3 { margin: 0 0 var(--s-2); font-family: var(--mono); font-size: var(--t-base); overflow-wrap: anywhere; }
+    .sk-skill p { margin: 0 0 var(--s-2); }
+    .sk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s-1) var(--s-3); margin: 0; }
+    .sk-facts dt { color: var(--muted); }
+    .sk-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .sk-code { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin: 0 0 var(--s-2); padding: var(--s-3); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+    .sk-note { font-size: var(--t-sm); color: var(--muted); }
+    code { overflow-wrap: anywhere; }
+{% endblock %}
+{% block body %}
+    <div class="sk-main">
+      <div>
+        <h1>Agent skills</h1>
+        <p>A skill is a folder of instructions that an agent reads when a task calls for it: a <code>SKILL.md</code> file in the Agent Skills format, which Claude Code and other agents load. PatentRef publishes the skills below. Each one is free, names PatentRef as its maker and its data source, and calls PatentRef's own API with your key.</p>
+      </div>
+
+      <section aria-labelledby="sk-list-h">
+        <h2 id="sk-list-h">Skills</h2>
+        <ul class="sk-list">
+{% for s in skills %}          <li class="sk-skill">
+            <h3 id="{{ s.name }}">{{ s.name }}</h3>
+            <p>{{ s.summary }}</p>
+            <dl class="sk-facts">
+              <dt>Source</dt><dd><a href="{{ s.source }}">{{ s.source }}</a></dd>
+              <dt>License</dt><dd>{{ s.license }}; the patent data it fetches is CC BY 4.0</dd>
+              <dt>Version</dt><dd>{{ s.version }}</dd>
+            </dl>
+          </li>
+{% endfor %}        </ul>
+      </section>
+
+      <section aria-labelledby="sk-add-h">
+        <h2 id="sk-add-h">Add a skill</h2>
+        <p>In Claude Code, add the repository as a plugin marketplace, then install the plugin that holds the skills:</p>
+        <pre class="sk-code"><code>{{ marketplace_add }}
+{{ plugin_install }}</code></pre>
+        <p>Or copy a skill's folder from the <a href="{{ repo }}">repository</a> to <code>~/.claude/skills/</code>, or to where your agent loads skills. Set your key in the environment as <code>PATENTREF_API_KEY</code>.</p>
+      </section>
+
+      <section aria-labelledby="sk-who-h">
+        <h2 id="sk-who-h">Who makes these skills</h2>
+        <p>PatentRef makes these skills. They are free and use PatentRef's own API at <code>https://patentref.io/api/v1/</code>. Every data request needs a key: a <a href="/api/v1/meta/signup/">free key</a> allows {{ monthly }} requests a month and {{ per_minute }} a minute. Questions: <a href="mailto:hello@patentref.io">hello@patentref.io</a>.</p>
+        <p class="sk-note">Nothing PatentRef returns is a legal conclusion; every answer describes the text as printed. For MCP clients, the <a href="/agents/">Agents page</a> gives patentref-mcp and its tools.</p>
+      </section>
+    </div>
+{% endblock %}
