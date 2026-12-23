@@ -123,7 +123,7 @@ class PVAPIView(APIView):
                 field, direction = extract_key_value(s)
             except AttributeError:
                 raise InvalidQueryStringError("'s' parameter invalid")
-            if field not in self.field_list:
+            if field not in self.field_list and not lapse_sort_field(self, field):
                 raise InvalidFieldException("Invalid field: {f}".format(f=field))
             self.involved_fields[field] = 1
 
@@ -334,6 +334,17 @@ class PVAPIView(APIView):
         }
         api_response_record = self.response_encoder(**api_response_dict)
         return api_response_record
+
+
+def lapse_sort_field(view, field):
+    """Release AP (1.34.0): on /patent/, s takes lapse.<field> for the fields of the stored lapse group that q takes
+    (API.lapse_group.QUERY_TYPES). Upstream sorts top-level fields only; the searcher answers 400 ERR_Q for such a sort
+    when the data in service carries no stored lapse group (API/search_sqlite.py _sort_spec)."""
+    if getattr(view, "index", None) != "patents" or not isinstance(field, str) or not field.startswith("lapse."):
+        return False
+    from API.lapse_group import QUERY_TYPES
+
+    return field[len("lapse."):] in QUERY_TYPES
 
 
 def map_record(mapping_item: dict, record_source: dict):

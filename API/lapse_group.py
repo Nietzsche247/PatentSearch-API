@@ -15,8 +15,18 @@ audit and this API read the same function.
 
 Group shape (one object in a list, like every nested group of /patent/): expiry_status, expiry_date_estimated,
 expiry_basis, reinstatement_possible, fee_status, lapse_date, reinstated_date, prior, prior_pct, fwd_early,
-fwd_late, sleeper_flag, as_of, data_version. Never carried: too_good_kinds, any crackpot field, any confidence.
+fwd_late, sleeper_flag, as_of, data_version, and from release AP (1.34.0) expired_on, missed_fee, next_fee_due and
+fee_windows. Never carried: too_good_kinds, any crackpot field, any confidence.
+
+Release AP (1.34.0), the stored group: a catalog made by release AP's weekly build carries lapse_index (one row per patent
+of the API file: the group the code below computes, computed once at the build) and fee_windows (patentref
+lapse/lapse_index.py). On such a catalog the group is read from the stored row (stored_groups), and q and s on
+lapse.<field> filter and sort on that same row (API/search_sqlite.py), so a query and the group it returns agree. The
+fields of QUERY_TYPES can be queried and sorted; the others stay f-only. On a catalog without the tables (data built
+before release AP) the group is computed per answer as before, expired_on and missed_fee included, next_fee_due and
+fee_windows null, and q or s on the group answer 400 ERR_Q as before.
 """
+import json
 import os
 import sqlite3
 import sys
@@ -27,7 +37,20 @@ from django.conf import settings
 
 LAPSE_PATH = "lapse"
 LAPSE_FIELDS = ["expiry_status", "expiry_date_estimated", "expiry_basis", "reinstatement_possible", "fee_status", "lapse_date",
-                "reinstated_date", "prior", "prior_pct", "fwd_early", "fwd_late", "sleeper_flag", "as_of", "data_version"]
+                "reinstated_date", "prior", "prior_pct", "fwd_early", "fwd_late", "sleeper_flag", "as_of", "data_version",
+                "expired_on", "missed_fee", "next_fee_due", "fee_windows"]
+# release AP: the fields q and s take on a catalog with the stored group, with the kind the translator gives each (the
+# lapse_index column of the same name); every other field of the group stays f-only
+QUERY_TYPES = {"expiry_status": "keyword", "expiry_date_estimated": "date", "fee_status": "keyword", "lapse_date": "date",
+               "expired_on": "date", "missed_fee": "float", "reinstated_date": "date", "sleeper_flag": "boolean",
+               "prior": "float", "prior_pct": "float", "next_fee_due": "date", "as_of": "date"}
+INDEX_TABLE, WINDOWS_TABLE, STATS_TABLE = "lapse_index", "fee_windows", "lapse_index_stats"
+# patentref lapse/lapse_index.py COLUMNS, the stored row (lapse_accounts/tests/test_ap_lapse_search.py keeps the two equal)
+STORED_COLUMNS = ("patent_id", "expiry_status", "expiry_date_estimated", "expiry_basis", "reinstatement_possible", "fee_status",
+                  "lapse_date", "expired_on", "missed_fee", "reinstated_date", "sleeper_flag", "prior", "prior_pct",
+                  "next_fee_due", "as_of")
+WINDOW_FIELDS = ("window", "due_from", "due_by", "grace_end", "paid_on", "entity")   # what lapse.fee_windows serves
+MISSED_FEE = {4: 3.5, 8: 7.5, 12: 11.5}   # the anniversary an unpaid fee ended the term on -> the window of that fee
 SLEEPER_MAX_CITES = 5     # the asleep pool of the Lapse backtest (lapse/backtest.py POOL_SQL): quiet patents
 SLEEPER_MAX_RECENT = 1
 
@@ -79,8 +102,16 @@ def attach(con, real):
         return None
     release = meta.get("release") or ""
     as_of = f"{release[:4]}-{release[4:6]}-{release[6:]}" if len(release) == 8 and release.isdigit() else None
+    try:
+        tables = {r[0] for r in con.execute("SELECT name FROM cat.sqlite_master WHERE type = 'table'")}
+    except sqlite3.Error:
+        tables = set()
     return {"real": real, "data_version": meta.get("data_version"), "release": release or None, "as_of": as_of,
-            "fee_rule": meta.get("fee_rule"), "columns": cols}
+            "fee_rule": meta.get("fee_rule"), "columns": cols,
+            # release AP: the stored group (lapse_index and fee_windows, written by the weekly build), and the newest event
+            # date of the fee record it read, so a page can say how fresh the fee data is
+            "stored": INDEX_TABLE in tables and WINDOWS_TABLE in tables, "stored_rule": meta.get("lapse_index_rule"),
+            "fee_events_newest": meta.get("fee_events_newest")}
 
 
 def _ids_sql(n):
@@ -315,10 +346,25 @@ def record_for(expiry, cat, pid, d):
     return rec
 
 
+def fee_expiry_of(expiry, rec, d):
+    """(expired_on, missed_fee) of a group (release AP): the day the patent expired for an unpaid maintenance fee, the end
+    of the 6-month grace period of that fee (the 4th, 8th or 12th anniversary of grant: lapse.expiry.fee_expiry of the
+    grant date and the fee record's expiry entry), and the window of the fee (3.5, 7.5 or 11.5), when the status is
+    expired_fee_nonpayment; else (None, None). lapse_date stays the day the USPTO recorded that expiry."""
+    if rec["status"] != expiry.STATUS_EXPIRED_FEE or not rec.get("lapse_date"):
+        return None, None
+    grant = str(d.get("grant_date") or "")
+    e = expiry.fee_expiry(grant, rec["lapse_date"])
+    if e is None:
+        return None, None
+    return e.isoformat(), (MISSED_FEE.get(e.year - int(grant[:4])) if grant[:4].isdigit() else None)
+
+
 def group_object(expiry, cat, pid, d):
     rec = record_for(expiry, cat, pid, d)
     expired = rec["status"] in (expiry.STATUS_EXPIRED_TERM, expiry.STATUS_EXPIRED_FEE)
     quiet = (d.get("fwd_cites") or 0) <= SLEEPER_MAX_CITES and (d.get("fwd_recent") or 0) <= SLEEPER_MAX_RECENT
+    expired_on, missed = fee_expiry_of(expiry, rec, d)
     return {
         "expiry_status": rec["status"], "expiry_date_estimated": rec["expiry_date_estimated"], "expiry_basis": rec["basis"],
         "reinstatement_possible": rec["reinstatement_possible"], "fee_status": d.get("fee_status"),
@@ -326,16 +372,65 @@ def group_object(expiry, cat, pid, d):
         "prior": d.get("prior"), "prior_pct": d.get("prior_pct"), "fwd_early": d.get("fwd_early"), "fwd_late": d.get("fwd_late"),
         "sleeper_flag": bool(expired and quiet and "id" in d and d.get("grant_date")),
         "as_of": rec["as_of"], "data_version": cat.get("data_version"),
+        # release AP: next_fee_due and fee_windows come from the fee record, read only by the build (stored_groups)
+        "expired_on": expired_on, "missed_fee": missed, "next_fee_due": None, "fee_windows": None,
     }
 
 
+def _reinstatement(v):
+    return "unknown" if v == "unknown" else (v == "true") if v in ("true", "false") else None
+
+
+def stored_groups(con, cat, ids):
+    """{patent_id: [group object]} read from the stored group (release AP: cat.lapse_index and cat.fee_windows), with
+    fwd_early and fwd_late from the catalog row and data_version from the catalog's meta, for the ids the table holds."""
+    out = {}
+    cols = ", ".join(STORED_COLUMNS)
+    wcols = ", ".join('"window"' if c == "window" else c for c in WINDOW_FIELDS)
+    for chunk in range(0, len(ids), 500):
+        part = [str(i) for i in ids[chunk:chunk + 500]]
+        rows = {r[0]: r for r in con.execute(f"SELECT {cols} FROM cat.{INDEX_TABLE} WHERE patent_id IN ({_ids_sql(len(part))})", part)}
+        if not rows:
+            continue
+        have = list(rows)
+        fwd = {r[0][2:]: (r[1], r[2]) for r in con.execute(
+            f"SELECT id, fwd_early, fwd_late FROM cat.catalog WHERE id IN ({_ids_sql(len(have))})", ["US" + p for p in have])}
+        wins = {}
+        for r in con.execute(f'SELECT patent_id, {wcols} FROM cat.{WINDOWS_TABLE} WHERE patent_id IN ({_ids_sql(len(have))}) '
+                             'ORDER BY patent_id, "window"', have):
+            wins.setdefault(r[0], []).append(dict(zip(WINDOW_FIELDS, r[1:])))
+        for pid, r in rows.items():
+            s = dict(zip(STORED_COLUMNS, r))
+            fe, fl = fwd.get(pid, (None, None))
+            out[pid] = [{
+                "expiry_status": s["expiry_status"], "expiry_date_estimated": s["expiry_date_estimated"],
+                "expiry_basis": json.loads(s["expiry_basis"]) if s["expiry_basis"] else [],
+                "reinstatement_possible": _reinstatement(s["reinstatement_possible"]), "fee_status": s["fee_status"],
+                "lapse_date": s["lapse_date"], "reinstated_date": s["reinstated_date"], "prior": s["prior"],
+                "prior_pct": s["prior_pct"], "fwd_early": fe, "fwd_late": fl, "sleeper_flag": bool(s["sleeper_flag"]),
+                "as_of": s["as_of"], "data_version": cat.get("data_version"), "expired_on": s["expired_on"],
+                "missed_fee": s["missed_fee"], "next_fee_due": s["next_fee_due"], "fee_windows": wins.get(pid, []),
+            }]
+    return out
+
+
 def groups_for(con, cat, ids):
-    """{patent_id: [group object]} for the ids present in the catalog or the snapshot; absent ids get no group."""
+    """{patent_id: [group object]} for the ids present in the catalog or the snapshot; absent ids get no group. On a
+    catalog with the stored group (release AP) the group is the stored row; an id the table lacks is computed as before."""
     expiry = expiry_module()
-    if expiry is None or cat is None:
+    if cat is None:
         return {}
+    out = {}
+    if cat.get("stored"):
+        out = stored_groups(con, cat, ids)
+        ids = [i for i in ids if str(i) not in out]
+        if not ids:
+            return out
+    if expiry is None:
+        return out
     rows = fetch_rows(con, cat, ids)
-    return {pid: [group_object(expiry, cat, pid, d)] for pid, d in rows.items()}
+    out.update({pid: [group_object(expiry, cat, pid, d)] for pid, d in rows.items()})
+    return out
 
 
 def verdict(con, cat, pid, data_version, base_url):

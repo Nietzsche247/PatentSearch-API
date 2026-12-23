@@ -200,6 +200,18 @@ class FiguresNestedSerializer(PVAPIDocumentSerializer):
     num_sheets = generate_serializer(serializers.IntegerField)
 
 
+class FeeWindowNestedSerializer(PVAPIDocumentSerializer):
+    """PatentRef addition (release AP, 1.34.0): one maintenance-fee window of lapse.fee_windows (patentref
+    lapse/lapse_index.py: 35 USC 41(b), 37 CFR 1.362, window ends rolled under 35 USC 21(b))."""
+
+    window = generate_serializer(serializers.FloatField)
+    due_from = generate_serializer(serializers.DateField)
+    due_by = generate_serializer(serializers.DateField)
+    grace_end = generate_serializer(serializers.DateField)
+    paid_on = generate_serializer(serializers.DateField)
+    entity = generate_serializer(serializers.CharField, max_length=16)
+
+
 class LapseNestedSerializer(PVAPIDocumentSerializer):
     """PatentRef addition (checklist 2.9, docs/SCAFFOLD.md 5.1): the `lapse` group, returned only when named in f.
     One object per patent, as a one-element list like every nested group. Values come from API/lapse_group.py."""
@@ -218,6 +230,11 @@ class LapseNestedSerializer(PVAPIDocumentSerializer):
     sleeper_flag = generate_serializer(serializers.BooleanField)
     as_of = generate_serializer(serializers.DateField)
     data_version = generate_serializer(serializers.CharField, max_length=32)
+    # release AP (1.34.0)
+    expired_on = generate_serializer(serializers.DateField)
+    missed_fee = generate_serializer(serializers.FloatField)
+    next_fee_due = generate_serializer(serializers.DateField)
+    fee_windows = generate_serializer(serializers.ListField, child=FeeWindowNestedSerializer())
 
 
 class PatentSerializer(PVAPIDocumentSerializer):
@@ -342,7 +359,7 @@ class PatentEndpoint:
             "us_term_of_grant": "us_term_of_grant",
             "uspc_at_issue": "uspc_at_issue",
             "wipo": "wipo",
-            "lapse": "lapse",  # PatentRef 2.9: f only; q and s on it answer 400 ERR_Q
+            "lapse": "lapse",  # PatentRef 2.9; release AP: q and s on the stored group's fields (API.lapse_group.QUERY_TYPES)
         }
         self.operator_translations = {
             "assignees.assignee_organization": {"_eq": "_text_all"},

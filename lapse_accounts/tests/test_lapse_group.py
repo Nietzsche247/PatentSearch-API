@@ -219,8 +219,11 @@ def test_default_f_has_no_lapse_key_and_the_group_appears_only_when_named(client
     assert set(row) == {"patent_id", "patent_title", "application", "lapse"}
     assert len(row["lapse"]) == 1
     g = row["lapse"][0]
+    # release AP (1.34.0) adds expired_on, missed_fee, next_fee_due and fee_windows after the fields of 2.9
     assert list(g) == ["expiry_status", "expiry_date_estimated", "expiry_basis", "reinstatement_possible", "fee_status", "lapse_date",
-                       "reinstated_date", "prior", "prior_pct", "fwd_early", "fwd_late", "sleeper_flag", "as_of", "data_version"]
+                       "reinstated_date", "prior", "prior_pct", "fwd_early", "fwd_late", "sleeper_flag", "as_of", "data_version",
+                       "expired_on", "missed_fee", "next_fee_due", "fee_windows"]
+    assert g["expired_on"] is None and g["missed_fee"] is None and g["next_fee_due"] is None and g["fee_windows"] is None
     # revived by PMFG, term plus 129 PTA days ended 2022-08-08: expired_term with reinstated: in the basis
     assert g["expiry_status"] == "expired_term" and g["expiry_date_estimated"] == "2022-08-08"
     assert g["expiry_basis"] == ["term_20y", "pta_days:129", "reinstated:2017-08-30"]

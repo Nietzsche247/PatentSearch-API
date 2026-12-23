@@ -332,11 +332,23 @@ class IndexMeta:
         # virtual nested groups (PatentRef 2.9): served from the attached catalog, not from a child table;
         # they appear in f like any group and are refused in q and s (Translator.q_nested, _sort_spec)
         self.virtual = {}
+        # release AP (1.34.0): when the attached catalog carries the stored group (cat.lapse_index, cat.fee_windows), the
+        # fields of API.lapse_group.QUERY_TYPES take q and s on its rows (Translator.q_lapse, LapseSQLiteSearch.search)
+        self.lapse = None
         if idx == "patents":
-            from API.lapse_group import LAPSE_FIELDS, LAPSE_PATH
+            from API.lapse_group import INDEX_TABLE, LAPSE_FIELDS, LAPSE_PATH, QUERY_TYPES, WINDOWS_TABLE
 
             self.virtual[LAPSE_PATH] = list(LAPSE_FIELDS)
             self.child_columns[LAPSE_PATH] = list(LAPSE_FIELDS)
+            if _has_schema(con, "cat"):
+                try:
+                    cat_tables = {r[0] for r in con.execute("SELECT name FROM cat.sqlite_master WHERE type = 'table'")}
+                except sqlite3.Error:
+                    cat_tables = set()
+                if INDEX_TABLE in cat_tables and WINDOWS_TABLE in cat_tables:
+                    self.lapse = {"table": INDEX_TABLE, "path": LAPSE_PATH}
+                    for f, t in QUERY_TYPES.items():
+                        self.types[(LAPSE_PATH, f)] = (t, False)
         self.fts = {}  # table -> set(columns)
         self.trigram = {}  # table -> set(columns) of fts_trgm_<table> (substring prefilter, PatentRef 2.10)
         self.fts_detail = {}  # table -> "full" | "column" | "none" (the FTS5 detail option, from the DDL)
@@ -362,6 +374,23 @@ class IndexMeta:
         self.hist = {}  # (table, column) -> (prefix length, {prefix: rows}); a range estimate for the column
         if "_lapse_value_stats" in tables:
             for tbl, col, val, n in con.execute(f"SELECT tbl, col, val, n FROM {sch}._lapse_value_stats"):
+                if col == "*":
+                    self.rows[tbl] = n
+                elif "/" in col:
+                    c, width = col.rsplit("/", 1)
+                    self.hist.setdefault((tbl, c), (int(width), {}))[1][val] = n
+                else:
+                    self.stats.setdefault((tbl, col), {})[val] = n
+        if self.lapse is not None:
+            # the stored group's value and year counts (patentref lapse/lapse_index.py write_stats), in the same layout,
+            # under the table name lapse_index, so likelihood() hints and the IN or EXISTS choice see its densities
+            from API.lapse_group import STATS_TABLE
+
+            try:
+                lrows = con.execute(f"SELECT tbl, col, val, n FROM cat.{STATS_TABLE}").fetchall()
+            except sqlite3.Error:
+                lrows = []
+            for tbl, col, val, n in lrows:
                 if col == "*":
                     self.rows[tbl] = n
                 elif "/" in col:
@@ -469,6 +498,7 @@ class Translator:
     or None when any term has no estimate; the searcher uses it to steer an ORDER BY onto an index."""
 
     DENSE_NESTED = 0.02     # nested match rows / parent rows at or above this: EXISTS probes beat the IN set
+    LAPSE_FORM = "auto"     # release AP, q_lapse: "auto" chooses by DENSE_NESTED; "in" or "exists" pins one form (tests)
     RARE_COMPLEMENT = 0.10  # must_not whose complement is this rare or rarer: index range union
     KEY_FIELDS = ("patent_id", "patent_zero_prefix", "document_number")  # an equality on one bounds a text scan
     MAX_BOUND_VALUES = 1000  # values of such an equality that still bound it (1,000 patents of claims: 0.1 s)
@@ -480,6 +510,9 @@ class Translator:
         self.density = None
         self._p = None  # estimated selectivity of the leaf just translated (None = unknown)
         self._bounded = False  # inside an AND that holds an equality on a key field (scan_guard)
+        # release AP: the page query joins cat.lapse_index as `li` (a sort on a lapse field), so a lapse criterion is a
+        # plain predicate on that row instead of an IN or EXISTS subquery (q_lapse)
+        self.lapse_join = False
 
     # ---- field resolution
     def resolve(self, field, ctx):
@@ -490,6 +523,17 @@ class Translator:
         keyword = False
         if name.endswith(".keyword"):
             name, keyword = name[:-8], True
+        if path is not None and path in self.meta.virtual:
+            # release AP: a field of the stored lapse group (q_lapse checked that the catalog carries it)
+            from API.lapse_group import QUERY_TYPES
+
+            if self.meta.lapse is None or name not in QUERY_TYPES:
+                from API.lapse_errors import LapseBadRequest
+
+                raise LapseBadRequest(f"Invalid field: {path}.{name} is returned with f only; it cannot be queried or sorted in this version")
+            if keyword:
+                return None  # no keyword sub-field: ES term-level queries on it match nothing
+            return FieldRef(alias, self.meta.lapse["table"], name, QUERY_TYPES[name], False, False)
         if name in PRINTED_FIELDS:
             from API.lapse_errors import LapseBadRequest
 
@@ -759,6 +803,8 @@ class Translator:
         alias, path = ctx
         npath = body.get("path")
         if npath in self.meta.virtual:
+            if self.meta.lapse is not None and path is None:
+                return self.q_lapse(body, ctx)
             from API.lapse_errors import LapseBadRequest
 
             raise LapseBadRequest(f"Invalid field: the '{npath}' group is returned with f only; it cannot be queried or sorted in this version")
@@ -777,6 +823,30 @@ class Translator:
             # few rows; the IN form first materializes every matching child (millions for a CPC section)
             return f'EXISTS (SELECT 1 FROM "{child}" c WHERE c."_pid" = {alias}."{self.meta.key}" AND ({inner}))'
         return f'{alias}."{self.meta.key}" IN (SELECT c."_pid" FROM "{child}" c WHERE {inner})'
+
+    def q_lapse(self, body, ctx):
+        """Release AP: a criterion on the stored lapse group (cat.lapse_index, one row per patent of the file, keyed by
+        patent_id). In a page query that joins the row (a sort on a lapse field, LapseSQLiteSearch.search) it is a plain
+        predicate on `li`. Otherwise it is a subquery on the table, whose indexes carry patent_id (WITHOUT ROWID): IN when
+        the stats say it keeps under DENSE_NESTED of the patents or cannot tell (the set drives the query), EXISTS when it
+        keeps more (a key probe per candidate row, so a narrow co-filter such as a CPC group or an assignee stays cheap)."""
+        alias = ctx[0]
+        table = self.meta.lapse["table"]
+        inner = self._where(body.get("query", {}), ("li", body.get("path")))
+        p = self._p
+        if self.lapse_join:
+            self._p = p
+            return f"({inner})"
+        rows = self.meta.rows.get(table)
+        parent_rows = self.meta.rows.get(self.meta.table)
+        share = p * rows / parent_rows if (p is not None and rows and parent_rows) else None
+        self._p = share
+        form = self.LAPSE_FORM
+        if form == "auto":
+            form = "exists" if (share is not None and share >= self.DENSE_NESTED) else "in"
+        if form == "exists":
+            return f'EXISTS (SELECT 1 FROM cat."{table}" li WHERE li."patent_id" = {alias}."{self.meta.key}" AND ({inner}))'
+        return f'{alias}."{self.meta.key}" IN (SELECT li."patent_id" FROM cat."{table}" li WHERE {inner})'
 
     # ---- leaves
     @staticmethod
@@ -1263,7 +1333,8 @@ class LapseSQLiteSearch:
         return self._local.data_version
 
     def meta(self, index):
-        key = (self.real, self.text, index)
+        # the catalog is part of the key (release AP): whether the stored lapse group can be queried is the catalog's
+        key = (self.real, self.text, self.catalog, index)
         if key not in self._meta_cache:
             self._meta_cache[key] = IndexMeta(self.connection(), index)
         return self._meta_cache[key]
@@ -1276,8 +1347,9 @@ class LapseSQLiteSearch:
             return query["query"] or {}
         return query
 
-    def _where(self, meta, query, mode="search"):
+    def _where(self, meta, query, mode="search", lapse_join=False):
         tr = Translator(meta, mode)
+        tr.lapse_join = lapse_join
         sql = tr.where(self._query_body(query))
         return sql, tr.params, tr.density
 
@@ -1420,7 +1492,20 @@ class LapseSQLiteSearch:
                 raise es_error("parsing_exception", f"[order] unknown value [{order}]")
             keyword = field.endswith(".keyword")
             name = field[:-8] if keyword else field
-            if name in meta.virtual or name.split(".", 1)[0] in meta.virtual:
+            group, _, sub = name.partition(".")
+            if group in meta.virtual and sub and meta.lapse is not None:
+                # release AP: a sort on a field of the stored lapse group, read from the joined row `li` (search)
+                from API.lapse_group import QUERY_TYPES
+
+                if sub not in QUERY_TYPES:
+                    from API.lapse_errors import LapseBadRequest
+
+                    raise LapseBadRequest(f"Invalid field: {name} is returned with f only; it cannot be queried or sorted in this version")
+                if keyword:
+                    raise es_error("query_shard_exception", f"No mapping found for [{field}] in order to sort on")
+                out.append((FieldRef("li", meta.lapse["table"], sub, QUERY_TYPES[sub], False, False), order))
+                continue
+            if name in meta.virtual or group in meta.virtual:
                 from API.lapse_errors import LapseBadRequest
 
                 raise LapseBadRequest(f"Invalid field: the '{name.split('.', 1)[0]}' group is returned with f only; it cannot be queried or sorted in this version")
@@ -1451,7 +1536,11 @@ class LapseSQLiteSearch:
         if not after:
             return "1"
         keys = sort_spec[:len(after)]
-        if nullable is not None and not any(nullable.get(r.column) for r, _ in keys) \
+        if nullable is not None:
+            # keyed by the column's SQL (m."x" or li."x": release AP sorts on the joined lapse row too); a map keyed by
+            # the bare column name, as before, is read the same way
+            nullable = {r.sql: nullable.get(r.sql, nullable.get(r.column)) for r, _ in sort_spec}
+        if nullable is not None and not any(nullable.get(r.sql) for r, _ in keys) \
                 and all(v is not None for v in after[:len(keys)]):
             local = []
             sql = None
@@ -1474,7 +1563,7 @@ class LapseSQLiteSearch:
         # of all of them (PatentRef 1.6: the ref_after_cursor example on 102M claims, 33 s before, see the test).
         lead = ""
         first, first_order = sort_spec[0]
-        if nullable is not None and not nullable.get(first.column) and after[0] is not None:
+        if nullable is not None and not nullable.get(first.sql) and after[0] is not None:
             lead_v = first.value(after[0])
         else:
             lead_v = None
@@ -1571,6 +1660,17 @@ class LapseSQLiteSearch:
         return (f"Search timed out: one statement may run {int(self.timeout)} s and one request's page and count "
                 f"together {int(self.budget)} s (PatentRef gate 5.6); narrow the query or split it")
 
+    def _ref_nulls(self, meta, ref):
+        """_has_nulls for a sort key: a column of the stored lapse group (release AP) is read from cat.lapse_index."""
+        if ref.alias != "li":
+            return self._has_nulls(meta, ref.column)
+        key = (self.catalog, ref.table, ref.column)
+        if key not in self._null_cache:
+            row = self.connection().execute(
+                f'SELECT 1 FROM cat."{ref.table}" WHERE "{ref.column}" IS NULL LIMIT 1').fetchone()
+            self._null_cache[key] = row is not None
+        return self._null_cache[key]
+
     def _has_nulls(self, meta, column):
         key = (self.real if meta.schema == "main" else self.text, meta.table, column)
         if key not in self._null_cache and (meta.table, column) in meta.nulls:
@@ -1585,9 +1685,12 @@ class LapseSQLiteSearch:
     def search(self, index, query, fields, size, offset, sort):
         meta = self.meta(index)
         con = self.connection()
-        where, params, density = self._where(meta, query, "search")
         sort_spec = self._sort_spec(meta, sort)
-        nullable = {r.column: self._has_nulls(meta, r.column) for r, _ in sort_spec}
+        # release AP: a sort on a field of the stored lapse group joins its row (one per patent, so the join keeps every
+        # patent and no other), and the lapse criteria of the query become predicates on that row
+        join = any(r.alias == "li" for r, _ in sort_spec)
+        where, params, density = self._where(meta, query, "search", lapse_join=join)
+        nullable = {r.sql: self._ref_nulls(meta, r) for r, _ in sort_spec}
         after = offset
         if after is not None and not isinstance(after, list):
             after = [after]
@@ -1598,11 +1701,13 @@ class LapseSQLiteSearch:
             where = f"({where}) AND {self._after(sort_spec, after, params, nullable)}"
         # missing values sort last (ES default); the IS NULL key is dropped for columns without NULLs so
         # SQLite can walk an index for the ORDER BY
-        order = [(f"({r.sql} IS NULL), " if nullable[r.column] else "") + f"{r.sql} {o.upper()}"
+        order = [(f"({r.sql} IS NULL), " if nullable[r.sql] else "") + f"{r.sql} {o.upper()}"
                  for r, o in sort_spec] + ["m.rowid ASC"]
         top, nested = self._wanted(meta, fields)
         key = meta.key
-        select_cols = list(dict.fromkeys([key] + top + [r.column for r, _ in sort_spec]))
+        # (name in the row, expression): the main table's columns, and a lapse sort key under its own name (lapse.<field>)
+        sel_items = [(c, c) for c in dict.fromkeys([key] + top + [r.column for r, _ in sort_spec if r.alias != "li"])]
+        sel_items += [(f"lapse.{r.column}", r.sql) for r, _ in sort_spec if r.alias == "li"]
         size = int(size) if size is not None else 10
         if size < 0:
             raise es_error("illegal_argument_exception", f"[size] parameter cannot be negative, found [{size}]")
@@ -1610,15 +1715,25 @@ class LapseSQLiteSearch:
         # that index in sort order and stop at the page size. Left alone the planner picks the filter's
         # index and sorts millions of rows, because it costs the scan without the LIMIT.
         hint = ""
-        if density is not None and density >= self.STEER_DENSITY and sort_spec and not after \
-                and sort_spec[0][0].column != key and not nullable[sort_spec[0][0].column]:
+        if density is not None and density >= self.STEER_DENSITY and sort_spec and not after and not join \
+                and sort_spec[0][0].column != key and not nullable[sort_spec[0][0].sql]:
             # on a wide (long-text) table an index that starts with the sort key will do: the planner's other
             # choice there is a scan and sort of the whole table (a _neq over every row: 500 at 20 s, gate 2.3)
             ix = (meta.lead_index if meta.wide else meta.single_index).get(sort_spec[0][0].column)
             if ix:
                 hint = f' INDEXED BY "{ix}"'
-        sel = ", ".join("NULL" if (None, c) in meta.absent else chr(34) + c + chr(34) for c in select_cols)
-        sql = (f'SELECT {sel} FROM "{meta.table}" m{hint} '
+
+        def sel_expr(name, expr):
+            if name != expr:
+                return expr
+            if (None, name) in meta.absent:
+                return "NULL"
+            return f'm."{name}"' if join else chr(34) + name + chr(34)
+        sel = ", ".join(sel_expr(n, e) for n, e in sel_items)
+        source = f'"{meta.table}" m{hint}'
+        if join:
+            source += f' JOIN cat."{meta.lapse["table"]}" li ON li."patent_id" = m."{key}"'
+        sql = (f"SELECT {sel} FROM {source} "
                f"WHERE {where} ORDER BY {', '.join(order)} LIMIT {size}")
         try:
             rows = self._run(sql, params)
@@ -1626,12 +1741,13 @@ class LapseSQLiteSearch:
             if not hint or "no query solution" not in str(e):
                 raise
             rows = self._run(sql.replace(hint, "", 1), params)
-        rows = [dict(zip(select_cols, r)) for r in rows]
+        names = [n for n, _ in sel_items]
+        rows = [dict(zip(names, r)) for r in rows]
         docs = []
         for r in rows:
             src = {c: self._convert(meta, None, c, r[c]) for c in top}
             docs.append({"_index": index, "_id": r[key], "_source": src,
-                         "sort": [r[ref.column] for ref, _ in sort_spec]})
+                         "sort": [r[f"lapse.{ref.column}" if ref.alias == "li" else ref.column] for ref, _ in sort_spec]})
         if docs and nested:
             ids = [r[key] for r in rows]
             by_id = {d["_id"]: d["_source"] for d in docs}
