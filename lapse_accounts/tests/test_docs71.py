@@ -230,4 +230,4 @@ def test_the_app_body_cap_is_the_edge_cap(client, user_key, env, monkeypatch):
     page = public.ERROR_CODES["ERR_Q"]
     assert "q over 16 KB (16,384 bytes) in a POST body" in page and "a body over 64 KB" not in page
     assert "a request body over 64,000 bytes answers 413 with an empty body" in page
-    assert "is over 4,094 bytes answers 400 with an HTML page" in page
+    assert "is over 8,190 bytes answers 400 with an HTML page" in page   # release AS: gunicorn.conf.py limit_request_line 8190

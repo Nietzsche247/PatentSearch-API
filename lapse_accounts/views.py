@@ -11,9 +11,15 @@
                               code when the key is created; nothing is stored with the key or the account (sources.py).
   GET  /api/v1/meta/usage/    X-Api-Key or Bearer: this month's count, limits and the reset time
 
+Release AS (PatentRef 1.33.0): before a key is minted, lapse_accounts/signup_limits.py checks the account (an account the
+operator revoked gets no new key), a new account's confirmed email address, the account's keys minted today, and a new
+account's email domain (throwaway domains refused) and client address against the sign-up caps; every key asked for counts
+toward the key-burst counters the box's watchdog reads.
+
 Errors keep the upstream shape: body {"error": true} plus X-Status-Reason and X-Status-Reason-Code
-(ERR_AUTH for a missing or bad token, ERR_KEY for a missing or revoked API key, ERR_Q for a bad body, ERR_TERMS for a
-mint without the terms accepted).
+(ERR_AUTH for a missing or bad token, an unconfirmed email address or a disposable email domain, ERR_KEY for a missing or
+revoked API key and for an account whose key the operator revoked, ERR_Q for a bad body, ERR_TERMS for a mint without the terms
+accepted, ERR_SIGNUP_LIMIT for a sign-up or mint cap).
 """
 import logging
 import os
@@ -30,7 +36,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from API.models import APIUserKey
-from lapse_accounts import metering, public, sources, supabase_jwt
+from lapse_accounts import abuse, metering, public, signup_limits, sources, supabase_jwt
 from lapse_accounts.models import PLAN_FREE, AccountKey
 
 logger = logging.getLogger(__name__)
@@ -63,74 +69,19 @@ def _key_or_error(request):
     return key, None
 
 
-# ---- sign-up abuse limits (gate 5.6): keyed on the email domain the Supabase token carries
-SCOPE_SIGNUP = "signup"
-DISPOSABLE_DOMAINS = frozenset("""
-10minutemail.com 10minutemail.net 20minutemail.com 33mail.com anonbox.net binkmail.com bobmail.info burnermail.io
-byom.de courriel.fr.nf deadaddress.com discard.email dispostable.com dropmail.me emailondeck.com emailtemporanea.com
-fakeinbox.com fakemail.net filzmail.com getairmail.com getnada.com guerrillamail.biz guerrillamail.com guerrillamail.de
-guerrillamail.info guerrillamail.net guerrillamail.org guerrillamailblock.com grr.la harakirimail.com inboxkitten.com
-jetable.org koszmail.pl kurzepost.de lroid.com mail-temp.com mail.tm mailcatch.com maildrop.cc mailexpire.com
-mailinator.com mailinator.net mailinator2.com mailnesia.com mailnull.com mailsac.com mailtemp.info meltmail.com
-mintemail.com mohmal.com moakt.com mytemp.email nada.email nowmymail.com objectmail.com owlpic.com pokemail.net
-proxymail.eu rcpt.at sharklasers.com spam4.me spamgourmet.com spambox.us spamfree24.org spamherelots.com
-temp-mail.io temp-mail.org tempail.com tempemail.co tempemail.com tempinbox.com tempmail.com tempmail.de tempmail.net
-tempmailo.com tempmailaddress.com tempr.email temporaryemail.net throwawaymail.com throwam.com tmail.ws
-tmpmail.net tmpmail.org trash-mail.com trashmail.com trashmail.de trashmail.me trashmail.net yopmail.com yopmail.fr
-yopmail.net zetmail.com
-""".split())
-_extra_disposable = None
+# ---- sign-up abuse limits (gate 5.6; release AS: lapse_accounts/signup_limits.py). The names below stay here for the modules that
+# read them from this one (lapse_registry/views.py, lapse_accounts/waitlist.py).
+SCOPE_SIGNUP = signup_limits.SCOPE_SIGNUP
+DISPOSABLE_DOMAINS = signup_limits.BUILT_IN_DISPOSABLE
+disposable_domains = signup_limits.disposable_domains
+email_domain = signup_limits.email_domain
+is_disposable = signup_limits.is_disposable
 
 
-def disposable_domains():
-    """The built-in list plus `LAPSE_DISPOSABLE_DOMAINS_FILE` (one domain per line, # comments), read once."""
-    global _extra_disposable
-    if _extra_disposable is None:
-        extra = set()
-        path = getattr(settings, "LAPSE_DISPOSABLE_DOMAINS_FILE", "")
-        if path and os.path.exists(path):
-            with open(path, encoding="utf-8") as fh:
-                for line in fh:
-                    line = line.strip().lower()
-                    if line and not line.startswith("#"):
-                        extra.add(line)
-        _extra_disposable = frozenset(extra)
-    return DISPOSABLE_DOMAINS | _extra_disposable
-
-
-def email_domain(email):
-    return (email or "").rsplit("@", 1)[-1].strip().lower()
-
-
-def is_disposable(domain):
-    parts = domain.split(".")
-    known = disposable_domains()
-    return any(".".join(parts[i:]) in known for i in range(len(parts) - 1))
-
-
-def signup_domain_check(email, now=None):
-    """None when the new account may be created, else the error response: 403 ERR_AUTH for a disposable
-    domain, 429 (DRF's body, Retry-After to the end of the UTC day) when the domain has used its day's
-    allowance (`LAPSE_SIGNUP_DOMAIN_DAILY`). The day's count is the same atomic window counter as the
-    throttles, scope `signup`, window 86400 s aligned to the epoch (UTC days)."""
-    from lapse_accounts import abuse, ratelimit
-
-    domain = email_domain(email)
-    if not domain:
-        return _error("ERR_AUTH", "The token carries no email address", status.HTTP_403_FORBIDDEN)
-    if is_disposable(domain):
-        return _error("ERR_AUTH", f"Sign-ups from disposable email domains are not accepted ({domain})", status.HTTP_403_FORBIDDEN)
-    limit = int(getattr(settings, "LAPSE_SIGNUP_DOMAIN_DAILY", 20))
-    window, wait = ratelimit.minute_window(SCOPE_SIGNUP, 86400, now)
-    count = ratelimit.bump(ratelimit.WINDOW_TABLE, "domain:" + domain, "win", window, limit)
-    if count is None:
-        resp = abuse.throttled_response(wait)
-        resp["X-Status-Reason"] = f"Sign-up limit reached for the domain {domain}: {limit} new accounts a day"
-        resp["X-Status-Reason-Code"] = "ERR_SIGNUP_LIMIT"
-        return resp
-    if count == 1:
-        ratelimit.drop_old_windows("domain:" + domain, window)
-    return None
+def signup_domain_check(email, now=None, address=""):
+    """A new account's email domain and client address against the sign-up caps (release AS: signup_limits.new_account_check,
+    gate 5.6's domain check with the release's caps). None when the account may have its key, else the answer to send."""
+    return signup_limits.new_account_check(email, address, now)
 
 
 # ---- the terms gate (PatentRef 5.11), the same terms and version as the registry's (registry/py/patentref_registry/terms.py)
@@ -244,18 +195,40 @@ class KeysView(MetaAPIView):
         if action not in ("create", "rotate"):
             return _error("ERR_Q", "action must be 'create' or 'rotate'", status.HTTP_400_BAD_REQUEST)
         user_id, email = claims["sub"], claims["email"]
+        address = abuse.client_ip(getattr(request, "_request", request))
+        current = _active_account(user_id)
+        if current and action == "create":
+            return Response(_key_info(current))
+        if current is None:
+            # release AS: an account that holds keys and no active one had them revoked by the operator (a rotation always
+            # leaves the new key active): it gets no new key. Before release AS such an account minted again at once.
+            if signup_limits.operator_revoked(user_id):
+                return signup_limits.revoked_refusal()
+            # release AS: a new account's key needs its email address confirmed, read from Supabase Auth's own record of the
+            # caller (one call, so before the transaction below, which holds the database's write lock)
+            err = signup_limits.email_confirmed(supabase_jwt.bearer_token(request), claims)
+            if err is not None:
+                return err
         with transaction.atomic():
             current = _active_account(user_id)
             if current and action == "create":
-                return Response(_key_info(current))
+                return Response(_key_info(current))   # a request in parallel minted it
             accepted = terms_acceptance(body, claims, user_id)
             if accepted is None:
                 return terms_refusal(request)
-            if current is None and not AccountKey.objects.filter(supabase_user_id=user_id).exists():
-                # a new account's first key (gate 5.6): known disposable domains refused, any domain capped per day
-                err = signup_domain_check(email)
+            if current is None and signup_limits.operator_revoked(user_id):
+                return signup_limits.revoked_refusal()
+            # release AS: every key asked for counts toward the key-burst counters the box's watchdog reads, whatever the answer
+            signup_limits.count_attempt(email, address)
+            if current is None:
+                # a new account's key (gate 5.6, release AS): throwaway domains refused; new accounts capped per email domain
+                # (a day, and 30 days for a domain that is not a public mail service) and per client address (a day)
+                err = signup_limits.new_account_check(email, address)
                 if err is not None:
                     return err
+            err = signup_limits.mint_allowance(user_id)   # release AS: keys minted or rotated per account per UTC day
+            if err is not None:
+                return err
             rotated_from = ""
             if current:
                 current.api_key.revoke()

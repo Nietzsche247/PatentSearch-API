@@ -30,7 +30,7 @@ SKILLS = (
      "summary": ("Looks up granted US patents, claim trees, and expiry and maintenance-fee status through the PatentRef API, and "
                  "moves code written for the PatentsView API to PatentRef by changing the host and the key."),
      "source": REPO + "/tree/main/skills/patentref-patent-data",
-     "license": "GPL-3.0",
+     "license": "MIT",
      "version": "0.1.0"},
 )
 MARKETPLACE_ADD = "/plugin marketplace add patentref/patentref-skills"

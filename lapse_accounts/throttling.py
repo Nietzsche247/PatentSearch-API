@@ -37,6 +37,7 @@ timer = time.time  # tests pin this to keep a burst inside one window
 SCOPE_KEY = "key"
 SCOPE_META = "meta"
 SCOPE_IP = "ip"
+SCOPE_IP_DAY = "ipday"
 SCOPE_INFLIGHT = "inflight"
 
 
@@ -168,6 +169,49 @@ class IPCeilingThrottle(WindowThrottle):
 
     def limits(self, request, subject):
         return _setting("LAPSE_IP_PER_MINUTE", 300), 60
+
+
+class AddressDayThrottle(WindowThrottle):
+    """Release AS (PatentRef 1.33.0): keyed requests admitted per client address per UTC day across every account key it uses.
+    The per-minute ceiling above stops a burst; this stops what the key farm of December 2026 did, many Free keys from one
+    address spread over the day so that each key stayed under its own month (19,414 calls from one address in 12 days).
+
+    Why at request time and not when a key is minted: it caps what one address can draw whatever number of keys it holds and
+    wherever they were minted (a key-mint check sees only the address that asked for the key, which need not be the one that
+    calls). The cost is one more atomic counter row per keyed request, the mechanism every other limit here uses. The number
+    (LAPSE_IP_PER_DAY; 0, the default, means the Free plan's monthly allowance read from metering.plan_limits, 1,000) is above
+    what one Free key can spend in a month, so an honest key alone never meets it; only an address that spends more than one
+    key's month in one day does. Not counted: keys without an account (the operator's own), a request another rule already
+    denied, and the addresses many people share or that are the box itself (signup_limits.shared_address: the trusted proxies,
+    the AI platforms' networks of the hosted MCP config, LAPSE_SHARED_ADDRESSES). Past the cap: 429 with Retry-After to the end
+    of the UTC day, the same shape as every other throttle."""
+
+    scope = SCOPE_IP_DAY
+
+    def subject(self, request):
+        http = _http_request(request)
+        if getattr(http, "_lapse_denied", False):
+            return None
+        key = request.META.get("HTTP_X_API_KEY")
+        if not key or "." not in key:
+            return None
+        _, account, _ = _key_subject(request)
+        if not account:
+            return None
+        from lapse_accounts import signup_limits
+
+        ip = self.get_ident(request)
+        if signup_limits.shared_address(ip):
+            return None
+        return "ip:" + ip
+
+    def limits(self, request, subject):
+        n = _setting("LAPSE_IP_PER_DAY", 0)
+        if n <= 0:
+            from lapse_accounts.models import PLAN_FREE
+
+            n = metering.plan_limits(PLAN_FREE)[0] or 1000
+        return n, 86400
 
 
 class InflightThrottle(BaseThrottle):

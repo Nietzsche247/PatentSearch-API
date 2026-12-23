@@ -92,6 +92,11 @@ def test_each_skill_with_its_source_license_and_version(client):
         assert s["summary"] in visible(main)
     assert main.count('<li class="sk-skill">') == len(skills_page.SKILLS)
     assert f'<a href="{skills_page.REPO}">repository</a>' in main
+    # release AS: the public repository went out under MIT (2026-12-23, commit 25a182d; Aaron's SKILLS LICENSE MIT of Dec 17), so
+    # every skill the page lists says MIT, and the page links the repository itself
+    assert skills_page.REPO == "https://github.com/patentref/patentref-skills"
+    assert [s["license"] for s in skills_page.SKILLS] == ["MIT"] * len(skills_page.SKILLS) and "GPL" not in main
+    assert [(s["name"], s["version"]) for s in skills_page.SKILLS] == [("patentref-patent-data", "0.1.0")]
     assert f"<code>{skills_page.MARKETPLACE_ADD}\n{skills_page.PLUGIN_INSTALL}</code>" in main
 
 

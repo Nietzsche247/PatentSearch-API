@@ -189,12 +189,14 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"] = [
     "lapse_accounts.throttling.PlanKeyThrottle",
     "lapse_accounts.throttling.MonthlyKeyThrottle",
     "lapse_accounts.throttling.IPCeilingThrottle",
+    "lapse_accounts.throttling.AddressDayThrottle",   # release AS: keyed requests per client address per UTC day, all account keys
     "lapse_accounts.throttling.InflightThrottle",
 ]
 REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
     "key": os.environ.get("LAPSE_THROTTLE_RATE", "45/m"),
     "meta": os.environ.get("LAPSE_META_THROTTLE_RATE", "30/m"),
     "ip": "300/m",  # the number itself comes from LAPSE_IP_PER_MINUTE below; this entry only satisfies DRF's rate parser
+    "ipday": "1000/day",  # release AS: the number comes from LAPSE_IP_PER_DAY below; this entry only satisfies DRF's rate parser
 }
 
 # Abuse limits (PatentRef checklist 5.6; lapse_accounts/abuse.py, lapse_accounts/throttling.py, API/lapse_cost.py).
@@ -216,9 +218,24 @@ LAPSE_QUERY_MAX_DEPTH = int(os.environ.get("LAPSE_QUERY_MAX_DEPTH", "8"))       
 LAPSE_QUERY_MAX_CRITERIA = int(os.environ.get("LAPSE_QUERY_MAX_CRITERIA", "64"))   # leaf criteria in one q (a set of ids counts once; any other list value once per element)
 LAPSE_REQUEST_BUDGET = int(os.environ.get("LAPSE_REQUEST_BUDGET", "30"))           # seconds of SQLite time one request may use (page plus count)
 LAPSE_TEXT_SCAN_MAX_ROWS = int(os.environ.get("LAPSE_TEXT_SCAN_MAX_ROWS", "20000")) # rows of a long-text table a _contains, range or empty _begins may read without a patent_id in its _and; above it 400 ERR_Q (API/search_sqlite.py scan_guard)
-# Sign-up limits (lapse_accounts/views.py): new accounts (first key) per email domain per UTC day, and known disposable domains refused
+# Sign-up limits (lapse_accounts/signup_limits.py since release AS): new accounts (an account's key when it has none) per email
+# domain per UTC day, and known disposable domains refused
 LAPSE_SIGNUP_DOMAIN_DAILY = int(os.environ.get("LAPSE_SIGNUP_DOMAIN_DAILY", "20"))
-LAPSE_DISPOSABLE_DOMAINS_FILE = os.environ.get("LAPSE_DISPOSABLE_DOMAINS_FILE", "")  # optional: one domain per line, added to the built-in list
+# Release AS (PatentRef 1.33.0), the key farm of December 2026 (86 Free keys on one domain from 4 cloud addresses): the box's own
+# list of throwaway domains (one a line, # comments; read again when it changes; absent: nothing) beside the maintained list
+# lapse_accounts/disposable_domains.txt, so a domain can be refused without a release
+LAPSE_DISPOSABLE_DOMAINS_FILE = os.environ.get("LAPSE_DISPOSABLE_DOMAINS_FILE", str(_DATA / "disposable_domains_extra.txt"))
+LAPSE_SIGNUP_DOMAIN_30D = int(os.environ.get("LAPSE_SIGNUP_DOMAIN_30D", "40"))                 # new accounts per domain per 30 days (not a public mail service)
+LAPSE_SIGNUP_PUBLIC_DOMAIN_DAILY = int(os.environ.get("LAPSE_SIGNUP_PUBLIC_DOMAIN_DAILY", "200"))  # new accounts a day on gmail.com and the like
+LAPSE_SIGNUP_ADDRESS_DAILY = int(os.environ.get("LAPSE_SIGNUP_ADDRESS_DAILY", "3"))            # new accounts per client address per UTC day
+LAPSE_KEY_MINTS_PER_ACCOUNT_DAILY = int(os.environ.get("LAPSE_KEY_MINTS_PER_ACCOUNT_DAILY", "10"))  # keys minted or rotated per account per UTC day
+LAPSE_REQUIRE_CONFIRMED_EMAIL = os.environ.get("LAPSE_REQUIRE_CONFIRMED_EMAIL", "1")            # a new account's key needs its email confirmed (Supabase Auth)
+# keyed requests per client address per UTC day across all account keys (throttling.AddressDayThrottle); 0: the Free plan's
+# monthly allowance (LAPSE_FREE_MONTHLY_LIMIT)
+LAPSE_IP_PER_DAY = int(os.environ.get("LAPSE_IP_PER_DAY", "0"))
+# addresses many people share, beside the trusted proxies and the AI platforms' networks of LAPSE_MCP_HOSTED_CONFIG: not counted per
+# address (comma separated networks)
+LAPSE_SHARED_ADDRESSES = os.environ.get("LAPSE_SHARED_ADDRESSES", "")
 
 # Console-only logging (upstream writes to <repo>/logs/django.log)
 for _name, _logger in LOGGING["loggers"].items():

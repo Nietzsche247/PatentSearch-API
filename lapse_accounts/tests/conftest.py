@@ -88,6 +88,38 @@ def static_jwks(keypair, settings_jwks_reset):
     settings.SUPABASE_JWKS_STATIC = None
 
 
+@pytest.fixture(autouse=True)
+def supabase_auth(monkeypatch):
+    """Release AS: Supabase Auth's answers to lapse_accounts.signup_limits, with no network. The project confirms email addresses
+    (settings: mailer_autoconfirm false) and every token's user has confirmed its email: GET /auth/v1/user answers the token's
+    own sub and email with email_confirmed_at set. A test changes the answers through the returned dict: "settings" (a dict, or
+    an exception to raise), "user" (a function of the token's claims that returns (status, body), or an exception), and "calls"
+    (the paths asked for, in order)."""
+    import jwt
+
+    from lapse_accounts import signup_limits
+
+    state = {"settings": {"mailer_autoconfirm": False, "disable_signup": False}, "calls": [],
+             "user": lambda c: (200, {"id": c["sub"], "email": c["email"], "email_confirmed_at": "2026-12-01T00:00:00Z"})}
+
+    def fake_get(path, token=None):
+        state["calls"].append(path)
+        if path == "/auth/v1/settings":
+            if isinstance(state["settings"], BaseException):
+                raise state["settings"]
+            return 200, state["settings"]
+        if path == "/auth/v1/user":
+            if isinstance(state["user"], BaseException):
+                raise state["user"]
+            return state["user"](jwt.decode(token, options={"verify_signature": False}))
+        return 404, None
+
+    signup_limits.reset_caches()
+    monkeypatch.setattr(signup_limits, "_supabase_get", fake_get)
+    yield state
+    signup_limits.reset_caches()
+
+
 @pytest.fixture
 def settings_jwks_reset():
     from lapse_accounts import supabase_jwt

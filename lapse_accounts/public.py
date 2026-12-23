@@ -55,8 +55,10 @@ ERROR_CODES = {
              "no index serves them, so they would read the whole table; use _text_any, _text_all or _text_phrase there. The X-Status-Reason "
              "header carries the upstream text. Two size limits answer before the API and carry no X-Status-Reason-Code: a request body over "
              "64,000 bytes answers 413 with an empty body, and a GET whose request line (the method, the path with its query string and the "
-             "protocol) is over 4,094 bytes answers 400 with an HTML page, so a large q goes in a POST body.",
+             "protocol) is over 8,190 bytes answers 400 with an HTML page, so a large q goes in a POST body.",
     "ERR_KEY": "403 Forbidden. No X-Api-Key header, or the key is unknown or revoked. Get a Free key at /api/v1/meta/signup/. "
+               "On POST /api/v1/meta/keys/ it also answers an account whose key PatentRef revoked: such an account gets no new key "
+               "(write to hello@patentref.io). "
                "A data endpoint answers the upstream body {\"detail\": \"You do not have permission to perform this action.\"} with no "
                "X-Status-Reason-Code header; the code appears as that header only on the account endpoints, and in the problem details body.",
     "ERR_ES": "500 Internal Server Error. The search backend raised an error or a timeout (20 s a statement, 30 s a request), "
@@ -77,14 +79,20 @@ ERROR_CODES = {
                              "/api/v1/structure/units/) read it and answer this code while it is missing; the units of one patent "
                              "(/api/v1/structure/units/<patent_id>/), rel=recites, rel=states and /api/v1/structure/locate/ need "
                              "only the long-text file. A 501 does not count toward the monthly allowance.",
-    "ERR_AUTH": "401 Unauthorized. The account endpoints need Authorization: Bearer <Supabase access token>; the token is missing, expired or not from the PatentRef project.",
-    "ERR_SIGNUP_LIMIT": "429 Too Many Requests. More than the daily number of new accounts from one email domain; try after the Retry-After seconds.",
+    "ERR_AUTH": "401 Unauthorized. The account endpoints need Authorization: Bearer <Supabase access token>; the token is missing, expired or not from the PatentRef project. "
+                "On POST /api/v1/meta/keys/ a new account's key also needs its email address confirmed (403 until the link in the "
+                "sign-up mail is opened) and an email domain that is not a throwaway one (403); when the sign-in service does not "
+                "answer, the key waits (503 with Retry-After).",
+    "ERR_SIGNUP_LIMIT": "429 Too Many Requests. More new accounts than allowed from one email domain (20 a day; 40 in 30 days unless "
+                        "the domain is a public mail service) or from one network address (3 a day), or more keys minted or rotated "
+                        "by one account in a day (10); try after the Retry-After seconds.",
     "ERR_TERMS": "403 Forbidden. POST /api/v1/meta/keys/ mints or rotates a key only once the PatentRef Terms of Service, Privacy Policy "
                  "and Acceptable Use Policy are accepted (https://patentref.io/docs/legal/terms, /docs/legal/privacy, /docs/legal/acceptable-use). "
                  "Read them, then send {\"terms_version\": \"<version>\"} in the body; the body of the 403 names the current version and the links, "
                  "and the box on the sign-up page sends it. An account that accepted the current version at sign-up or with its last key needs "
                  "nothing more. Keys minted before the terms were asked keep working.",
-    "THROTTLED": "429 Too Many Requests. Over the per-minute allowance (45 for a Free key, a fixed UTC clock minute) or the monthly allowance (1,000). "
+    "THROTTLED": "429 Too Many Requests. Over the per-minute allowance (45 for a Free key, a fixed UTC clock minute) or the monthly allowance (1,000), "
+                 "or over the keyed requests one network address may make in a UTC day across all its Free keys (1,000, the Free month). "
                  "Retry-After says when the window resets; the body is DRF's 'Request was throttled. Expected available in N seconds.' "
                  "What counts toward the month: keyed requests to data paths answered below 500 other than 403 and 429 (400 and 404 count); "
                  "the /api/v1/meta/ endpoints never count.",
