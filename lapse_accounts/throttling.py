@@ -38,6 +38,7 @@ SCOPE_KEY = "key"
 SCOPE_META = "meta"
 SCOPE_IP = "ip"
 SCOPE_IP_DAY = "ipday"
+SCOPE_PAGE = "page"
 SCOPE_INFLIGHT = "inflight"
 
 
@@ -181,10 +182,11 @@ class AddressDayThrottle(WindowThrottle):
     calls). The cost is one more atomic counter row per keyed request, the mechanism every other limit here uses. The number
     (LAPSE_IP_PER_DAY; 0, the default, means the Free plan's monthly allowance read from metering.plan_limits, 1,000) is above
     what one Free key can spend in a month, so an honest key alone never meets it; only an address that spends more than one
-    key's month in one day does. Not counted: keys without an account (the operator's own), a request another rule already
-    denied, and the addresses many people share or that are the box itself (signup_limits.shared_address: the trusted proxies,
-    the AI platforms' networks of the hosted MCP config, LAPSE_SHARED_ADDRESSES). Past the cap: 429 with Retry-After to the end
-    of the UTC day, the same shape as every other throttle."""
+    key's month in one day does. Not counted: keys without an account (the operator's own), keys of a plan other than Free (none
+    is sold yet; a paying account is not what this cap is for), a request another rule already denied, and the addresses many
+    people share or that are the box itself (signup_limits.shared_address: the trusted proxies, the AI platforms' networks of the
+    hosted MCP config, LAPSE_SHARED_ADDRESSES). Past the cap: 429 with Retry-After to the end of the UTC day, the same shape as
+    every other throttle."""
 
     scope = SCOPE_IP_DAY
 
@@ -195,8 +197,10 @@ class AddressDayThrottle(WindowThrottle):
         key = request.META.get("HTTP_X_API_KEY")
         if not key or "." not in key:
             return None
-        _, account, _ = _key_subject(request)
-        if not account:
+        _, account, plan = _key_subject(request)
+        from lapse_accounts.models import PLAN_FREE
+
+        if not account or plan != PLAN_FREE:
             return None
         from lapse_accounts import signup_limits
 
@@ -258,3 +262,13 @@ class MetaThrottle(WindowThrottle):
 
     def subject(self, request):
         return "ip:" + (self.get_ident(request) or "unknown")
+
+
+class PageThrottle(MetaThrottle):
+    """Release AS (PatentRef 1.33.0): the per-IP rate of the record pages /p/<patent_id>/ (API.lapse_views.RecordPage), scope `page`
+    (LAPSE_PAGE_THROTTLE_RATE, 240 a clock minute), its own counter. Until release AS the pages shared the account endpoints' `meta`
+    rate (30 a minute), so a crawler reading the sitemap's record pages at 2 a second got 429 from the 31st page of each minute
+    (the crawl check of 2026-12-23). A page costs a few SQLite reads; 4 a second from one address is well inside what the box
+    serves, and the account endpoints keep their own 30."""
+
+    scope = SCOPE_PAGE

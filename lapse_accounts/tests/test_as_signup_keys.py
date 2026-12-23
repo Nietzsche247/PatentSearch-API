@@ -286,6 +286,14 @@ def test_what_the_daily_cap_leaves_out(client, monkeypatch, tmp_path):
     # a key without an account (the operator's own) is not counted
     rec, op = APIUserKey.objects.create_key(name="lapse-local-test", username="op", email=None)
     assert [client.get(DETAIL, HTTP_X_API_KEY=op, REMOTE_ADDR="203.0.113.6").status_code for _ in range(3)] == [200] * 3
+    # nor the key of a plan other than Free (none is sold yet): the cap is the Free keys' (the docs: "across all its Free keys")
+    t = throttling.AddressDayThrottle()
+    req = type("R", (), {"META": {"HTTP_X_API_KEY": k}, "_request": type("H", (), {})()})()
+    monkeypatch.setattr(throttling, "_key_subject", lambda request: ("user:9", True, "team"))
+    assert t.subject(req) is None
+    monkeypatch.setattr(throttling, "_key_subject", lambda request: ("user:9", True, "free"))
+    monkeypatch.setattr(t, "get_ident", lambda request: "203.0.113.7")
+    assert t.subject(req) == "ip:203.0.113.7"
 
 
 def test_the_daily_cap_is_the_free_month_unless_set(monkeypatch):
@@ -310,6 +318,39 @@ def test_shared_addresses(tmp_path, monkeypatch):
     assert signup_limits.shared_address("198.51.100.9") and not signup_limits.shared_address("160.79.104.1")
     conf.write_text("not json", encoding="utf-8")
     assert not signup_limits.shared_address("198.51.100.9")   # a config that does not read leaves the platforms out
+
+
+# ---- the watchdog's key_burst alert stays the operator's
+def test_a_key_burst_alert_never_puts_the_status_at_degraded(monkeypatch):
+    import collections
+
+    from lapse_accounts import status
+
+    stubs = {"db_check": lambda: (True, "20261215.2", "ok"), "uptime_figures": lambda *a: {}, "external_check_figures": lambda *a: {},
+             "keyed_check_figures": lambda *a: {}, "official_uptime": lambda *a: None, "request_figures": lambda *a: {},
+             "figures_30d": lambda *a: {}, "refresh_figures": lambda *a: {}, "box_figures": lambda *a: {}, "code_version": lambda: "x",
+             "paths": lambda: collections.defaultdict(str)}
+    for name, fn in stubs.items():
+        monkeypatch.setattr(status, name, fn)
+    burst = {"time": "2026-12-24T00:00:00Z", "check": "key_burst", "state": "breach", "detail": "domain farm.example 9"}
+    monkeypatch.setattr(status, "alert_figures", lambda p: {"open": [burst], "recent": [burst]})
+    assert status.collect()["state"] == ("ok", "All checks passing.")
+    other = {"time": "2026-12-24T00:01:00Z", "check": "memory", "state": "breach"}
+    monkeypatch.setattr(status, "alert_figures", lambda p: {"open": [burst, other], "recent": [other, burst]})
+    assert status.collect()["state"] == ("degraded", status.ALERTS_SENTENCE.format(n=1))
+
+
+def test_the_public_figures_leave_the_key_burst_check_out():
+    from lapse_accounts import status
+
+    data = {"uptime": {}, "alerts": {"open": [{"time": "t", "check": "key_burst", "state": "breach", "detail": "domain farm.example 9"}],
+                                     "recent": [{"time": "t", "check": "key_burst", "state": "breach"},
+                                                {"time": "t2", "check": "memory", "state": "recovered"}]},
+            "box": {"disks": [], "memory": None, "backup": None,
+                    "watchdog": {"t": "t", "checks": {"key_burst": {"ok": False, "detail": "domain farm.example 9"}, "memory": {"ok": True}}}}}
+    d = status.public_view(data)
+    assert d["alerts"]["open"] == [] and [a["check"] for a in d["alerts"]["recent"]] == ["memory"]
+    assert sorted(d["box"]["watchdog"]["checks"]) == ["memory"] and "farm.example" not in json.dumps(d)
 
 
 def test_the_reasons_are_plain_words():

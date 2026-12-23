@@ -197,6 +197,7 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
     "meta": os.environ.get("LAPSE_META_THROTTLE_RATE", "30/m"),
     "ip": "300/m",  # the number itself comes from LAPSE_IP_PER_MINUTE below; this entry only satisfies DRF's rate parser
     "ipday": "1000/day",  # release AS: the number comes from LAPSE_IP_PER_DAY below; this entry only satisfies DRF's rate parser
+    "page": os.environ.get("LAPSE_PAGE_THROTTLE_RATE", "240/m"),   # release AS: the record pages /p/<patent_id>/, per IP, their own counter
 }
 
 # Abuse limits (PatentRef checklist 5.6; lapse_accounts/abuse.py, lapse_accounts/throttling.py, API/lapse_cost.py).

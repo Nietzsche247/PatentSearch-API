@@ -222,15 +222,28 @@ NO_RECORD = ("Not found", "PatentRef has no record for this patent number. Check
 
 
 class RecordPage(APIView):
-    """GET /p/<patent_id>: the human page behind the permalink. No key; the per-IP meta rate."""
+    """GET /p/<patent_id>: the human page behind the permalink. No key; a per-IP rate of its own (release AS: PageThrottle, scope
+    page, 240 a minute; until then the account endpoints' meta rate, 30 a minute, which a crawler of the sitemap's record pages met
+    at 2 pages a second). Past it, the site's own error page with 429 and Retry-After, never the REST framework's browsable page."""
 
     permission_classes = [AllowAny]
-    throttle_scope = "meta"
+    throttle_scope = "page"
 
     def get_throttles(self):
-        from lapse_accounts.throttling import MetaThrottle
+        from lapse_accounts.throttling import PageThrottle
 
-        return [MetaThrottle()]
+        return [PageThrottle()]
+
+    def handle_exception(self, exc):
+        from rest_framework.exceptions import Throttled
+
+        if isinstance(exc, Throttled):
+            wait = max(1, int(exc.wait or 1))
+            resp = _record_page_error(429, "Too many requests", f"This address asked for more record pages in a minute than the site "
+                                      f"answers. Try again in {wait} seconds.", "/docs/", "PatentRef documentation")
+            resp["Retry-After"] = str(wait)
+            return resp
+        return super().handle_exception(exc)
 
     def get(self, request, pk, format=None):
         from lapse_accounts.public import footer_lines

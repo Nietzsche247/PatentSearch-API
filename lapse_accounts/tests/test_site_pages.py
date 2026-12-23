@@ -504,7 +504,7 @@ def test_the_record_page_says_its_api_links_need_a_free_key():
     box = h.split('<h2 id="get-data">Get this as data</h2>', 1)[1].split("</section>", 1)[0]
     for path, words in (("/api/v1/patent/12514139/", "Full record"), ("/api/v1/lapse/status/12514139/", "Status record"),
                         ("/api/v1/structure/claims/12514139/", "Claim tree"), ("/api/v1/structure/brief/12514139/", "Brief")):
-        assert f'<li><a href="{path}">{words}</a> <code>{path}</code></li>' in box, path
+        assert f'<li><a rel="nofollow" href="{path}">{words}</a> <code>{path}</code></li>' in box, path   # release AS: nofollow
     assert ('<p class="key-note" id="key-note">These four links need a free key (1,000 requests a month). Opened in a browser, which '
             'sends no key, they answer 403. <a href="/api/v1/meta/signup/">Get a free key</a> on the sign-up page, then send it in the '
             'X-Api-Key header. To see the shape of an answer without a key, open <a href="/try/">Try it</a>.</p>') in box

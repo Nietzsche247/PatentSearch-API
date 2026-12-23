@@ -198,7 +198,7 @@
     </section>
     <section aria-labelledby="citations">
       <h2 id="citations">Citations</h2>
-      <p class="cites">{% if ident.cited is not None %}References cited on the grant: <span class="mono">{{ ident.cited }}</span> US patent document{{ ident.cited|pluralize }} &#183; {% endif %}{% if ident.cited_by is not None %}Cited by: <span class="mono">{{ ident.cited_by }}</span> US patent{{ ident.cited_by|pluralize }} in this data &#183; {% endif %}Lists through the API: <a class="mono" href="/api/v1/patent/us_patent_citation/{{ pid }}/">/api/v1/patent/us_patent_citation/{{ pid }}/</a> (needs a free key, as the links under Get this as data)</p>
+      <p class="cites">{% if ident.cited is not None %}References cited on the grant: <span class="mono">{{ ident.cited }}</span> US patent document{{ ident.cited|pluralize }} &#183; {% endif %}{% if ident.cited_by is not None %}Cited by: <span class="mono">{{ ident.cited_by }}</span> US patent{{ ident.cited_by|pluralize }} in this data &#183; {% endif %}Lists through the API: <a class="mono" rel="nofollow" href="/api/v1/patent/us_patent_citation/{{ pid }}/">/api/v1/patent/us_patent_citation/{{ pid }}/</a> (needs a free key, as the links under Get this as data)</p>
     </section>
     {% if family %}
     <section aria-labelledby="family">
@@ -225,10 +225,10 @@
       <section class="rail-card" aria-labelledby="get-data">
         <h2 id="get-data">Get this as data</h2>
         <ul class="api-links">
-          <li><a href="/api/v1/patent/{{ pid }}/">Full record</a> <code>/api/v1/patent/{{ pid }}/</code></li>
-          <li><a href="/api/v1/lapse/status/{{ pid }}/">Status record</a> <code>/api/v1/lapse/status/{{ pid }}/</code></li>
-          <li><a href="/api/v1/structure/claims/{{ pid }}/">Claim tree</a> <code>/api/v1/structure/claims/{{ pid }}/</code></li>
-          <li><a href="/api/v1/structure/brief/{{ pid }}/">Brief</a> <code>/api/v1/structure/brief/{{ pid }}/</code></li>
+          <li><a rel="nofollow" href="/api/v1/patent/{{ pid }}/">Full record</a> <code>/api/v1/patent/{{ pid }}/</code></li>
+          <li><a rel="nofollow" href="/api/v1/lapse/status/{{ pid }}/">Status record</a> <code>/api/v1/lapse/status/{{ pid }}/</code></li>
+          <li><a rel="nofollow" href="/api/v1/structure/claims/{{ pid }}/">Claim tree</a> <code>/api/v1/structure/claims/{{ pid }}/</code></li>
+          <li><a rel="nofollow" href="/api/v1/structure/brief/{{ pid }}/">Brief</a> <code>/api/v1/structure/brief/{{ pid }}/</code></li>
         </ul>
         <p class="key-note" id="key-note">These four links need a free key{% if free_monthly %} ({{ free_monthly }} requests a month){% endif %}. Opened in a browser, which sends no key, they answer 403. <a href="/api/v1/meta/signup/">Get a free key</a> on the sign-up page, then send it in the X-Api-Key header. To see the shape of an answer without a key, open <a href="/try/">Try it</a>.</p>
       </section>

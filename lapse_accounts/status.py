@@ -828,8 +828,8 @@ def collect():
         data["state"] = ("down", "The last two external probes failed.")
     elif ext.get("fresh") and ext.get("state") == "down":
         data["state"] = ("degraded", "UptimeRobot reports the API down from its network; the box itself answers.")
-    elif data["alerts"]["open"]:
-        data["state"] = ("degraded", ALERTS_SENTENCE.format(n=len(data["alerts"]["open"])))
+    elif service_alerts(data["alerts"]["open"]):
+        data["state"] = ("degraded", ALERTS_SENTENCE.format(n=len(service_alerts(data["alerts"]["open"]))))
     elif up.get("last_probe") and not up["last_probe"]["ok"]:
         data["state"] = ("degraded", "The last external probe failed; one more failure counts as down.")
     else:
@@ -840,6 +840,14 @@ def collect():
 PUBLIC_PROBE_SOURCE = "https://github.com/patentref/status"
 PUBLIC_DISK_NAMES = {"/": ("system", "disk_root"), "/data": ("data", "disk_data")}
 PUBLIC_CHECK_KEYS = ("ok", "fails", "checked", "breach_since", "last_alert")
+# Release AS: the watchdog's checks that watch the people using the service rather than the service itself (key_burst: many keys
+# asked for from one email domain or address). Their alerts reach the operator's desk; they never put the status page at
+# degraded, and the public figures leave them out.
+OPERATOR_ONLY_CHECKS = frozenset({"key_burst"})
+
+
+def service_alerts(lines):
+    return [a for a in lines if a.get("check") not in OPERATOR_ONLY_CHECKS]
 
 
 def public_view(data):
@@ -870,10 +878,11 @@ def public_view(data):
     }
     if box.get("watchdog"):
         public_box["watchdog"] = {"t": box["watchdog"].get("t"),
-                                  "checks": {name: {k: c.get(k) for k in PUBLIC_CHECK_KEYS} for name, c in checks.items() if isinstance(c, dict)}}
+                                  "checks": {name: {k: c.get(k) for k in PUBLIC_CHECK_KEYS} for name, c in checks.items()
+                                             if isinstance(c, dict) and name not in OPERATOR_ONLY_CHECKS}}
     d["box"] = public_box
     alerts = d.get("alerts") or {}
-    d["alerts"] = {k: [{"time": a.get("time"), "check": a.get("check"), "state": a.get("state")} for a in alerts.get(k, [])]
+    d["alerts"] = {k: [{"time": a.get("time"), "check": a.get("check"), "state": a.get("state")} for a in service_alerts(alerts.get(k, []))]
                    for k in ("open", "recent")}
     return d
 

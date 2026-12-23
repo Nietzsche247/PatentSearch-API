@@ -382,7 +382,7 @@ def test_the_page_order_and_the_six_points(env):
         assert "<pre" not in above and '{"patent_id"' not in above and "&quot;patent_id&quot;" not in above
         rail = body.split('<h2 id="get-data">', 1)[1].split("</section>", 1)[0]
         for path in (f"/api/v1/patent/{pid}/", f"/api/v1/lapse/status/{pid}/", f"/api/v1/structure/claims/{pid}/", f"/api/v1/structure/brief/{pid}/"):
-            assert f'<a href="{path}">' in rail, path
+            assert f'<a rel="nofollow" href="{path}">' in rail, path   # release AS: nofollow (the paths answer 403 without a key)
         assert 'id="key-note">These four links need a free key' in rail and "they answer 403" in rail
         assert '<a href="/api/v1/meta/signup/">Get a free key</a>' in rail
         status = body.split('<h2 id="status">', 1)[1].split("</section>", 1)[0]
