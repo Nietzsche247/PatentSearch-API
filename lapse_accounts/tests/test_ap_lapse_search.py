@@ -256,10 +256,16 @@ def _cases(rows):
     return out
 
 
-@pytest.fixture(params=["auto", "exists", "in", "join"])
+@pytest.fixture(params=["auto", "exists", "in", "join", "walk"])
 def shape(request, monkeypatch):
+    """auto: as served (on ten rows every lapse criterion is broad, so a default-order page walks the stored group);
+    exists and in: the probe and the set form on a walk of the patents; join: a sort on a lapse field; walk: the probe
+    form's walk of the stored group in patent_id order, forced."""
     if request.param in ("exists", "in"):
         monkeypatch.setattr(Translator, "LAPSE_FORM", request.param)
+        monkeypatch.setattr(LapseSQLiteSearch, "LAPSE_WALK", False)
+    if request.param == "walk":
+        monkeypatch.setattr(Translator, "LAPSE_FORM", "exists")
     return request.param
 
 
@@ -378,20 +384,20 @@ def test_a_count_of_lapse_criteria_alone_reads_the_stored_group_only(client, use
     want = sorted(p for p, r in rows.items() if r["expiry_status"] == "active" or (r["expired_on"] or "") >= "2016-01-01")
     ids, total = _ids(_get(client, key, q, ["patent_id"], o={"size": 100}))
     assert sorted(ids) == want and total == len(want)
-    counts = [s for s in seen if s.startswith("SELECT count(*)")]
-    assert counts and counts[-1].startswith('SELECT count(*) FROM cat."lapse_index" li WHERE')
-    assert "IS NOT 'withdrawn'" in counts[-1]
+    counts = [s for s in seen if "count(*)" in s]
+    assert counts and counts[-1].startswith('SELECT (SELECT count(*) FROM cat."lapse_index" li WHERE')
+    assert "- (SELECT count(*) FROM cat.\"lapse_index\" li WHERE li.\"expiry_status\" = 'withdrawn' AND" in counts[-1]
     # with a criterion on another group: a set keyed by patent_id beside the stored row, still without the patents table
     seen.clear()
     ids, total = _ids(_get(client, key, {"_and": [{"_neq": {"lapse.expiry_status": "withdrawn"}}, {"application.filing_date": "2015-03-20"}]},
                            ["patent_id"]))
     assert ids == ["10000364"] and total == 1
-    c = [s for s in seen if s.startswith("SELECT count(*)")][-1]
-    assert c.startswith('SELECT count(*) FROM cat."lapse_index" li WHERE') and 'li."patent_id" IN (SELECT c."_pid" FROM "patents__application"' in c
+    c = [s for s in seen if "count(*)" in s][-1]
+    assert c.startswith('SELECT (SELECT count(*) FROM cat."lapse_index" li WHERE') and 'li."patent_id" IN (SELECT c."_pid" FROM "patents__application"' in c
     # with a criterion of the patent itself the count takes the usual path
     seen.clear()
     _ids(_get(client, key, {"_and": [{"lapse.expiry_status": "active"}, {"_gte": {"patent_date": "2000-01-01"}}]}, ["patent_id"]))
-    assert [s for s in seen if s.startswith("SELECT count(*)")][-1].startswith('SELECT count(*) FROM "patents" m')
+    assert [s for s in seen if "count(*)" in s][-1].startswith('SELECT count(*) FROM "patents" m')
     # a stored group that lacks a patent of the file: the usual path, and the same totals
     con = sqlite3.connect(lapse_env["catalog"])
     con.execute("DELETE FROM lapse_index WHERE patent_id = '4890344'")
@@ -403,7 +409,7 @@ def test_a_count_of_lapse_criteria_alone_reads_the_stored_group_only(client, use
     ids, total = _ids(_get(client, key, q, ["patent_id"], o={"size": 100}))
     want = [p for p in want if p != "4890344"]
     assert sorted(ids) == want and total == len(want)
-    assert [s for s in seen if s.startswith("SELECT count(*)")][-1].startswith('SELECT count(*) FROM "patents" m')
+    assert [s for s in seen if "count(*)" in s][-1].startswith('SELECT count(*) FROM "patents" m')
 
 
 def test_a_page_sorted_on_a_lapse_field_takes_other_groups_as_sets(client, user_key, lapse_env, monkeypatch):
@@ -423,6 +429,48 @@ def test_a_page_sorted_on_a_lapse_field_takes_other_groups_as_sets(client, user_
     page = [s for s in seen if s.startswith("SELECT") and "JOIN cat." in s][-1]
     assert 'IN (SELECT c."_pid" FROM "patents__application" c' in page and "EXISTS (SELECT 1 FROM \"patents__application\"" not in page
     assert 'li."prior" DESC' in page and '(li."prior" IS NULL)' not in page   # NULLs come last in a descending order already
+
+
+def test_a_default_order_page_with_a_broad_lapse_criterion_walks_the_stored_group(client, user_key, lapse_env, monkeypatch):
+    _, key, _ = user_key
+    write_stored(lapse_env)
+    rows = stored_rows(lapse_env)
+    seen = []
+    real = LapseSQLiteSearch._run
+
+    def spy(self, sql, params, *a, **k):
+        seen.append(sql)
+        return real(self, sql, params, *a, **k)
+    monkeypatch.setattr(LapseSQLiteSearch, "_run", spy)
+    every = sorted({r["expiry_status"] for r in rows.values()})   # a criterion the value counts call broad
+    q = {"lapse.expiry_status": every}
+    want = sorted(rows)   # every patent, in patent_id order (as text)
+    seen_ids, after = [], None
+    for _ in range(10):
+        o = {"size": 3} if after is None else {"size": 3, "after": after}
+        ids, total = _ids(_get(client, key, q, ["patent_id"], None, o))
+        if not ids:
+            break
+        seen_ids += ids
+        after = [ids[-1]]
+    assert seen_ids == want and total == len(want)
+    pages = [s for s in seen if s.startswith("SELECT") and "LIMIT" in s]
+    assert pages and all(s.split(" FROM ", 1)[1].startswith('cat."lapse_index" li CROSS JOIN "patents" m') for s in pages)
+    assert all('ORDER BY li."patent_id" ASC LIMIT' in s for s in pages)
+    # a descending default order walks the group backwards
+    ids, _ = _ids(_get(client, key, q, ["patent_id"], [{"patent_id": "desc"}], {"size": 100}))
+    assert ids == want[::-1]
+    # a criterion of another group whose breadth the counts do not give (here a filing date): the usual plan
+    seen.clear()
+    ids, _ = _ids(_get(client, key, {"_and": [q, {"application.filing_date": "2015-03-20"}]}, ["patent_id"]))
+    assert ids == ["10000364"]
+    assert [s for s in seen if s.startswith("SELECT") and "LIMIT" in s][-1].split(" FROM ", 1)[1].startswith('"patents" m')
+    # a lapse criterion under the breadth that calls it broad: the usual plan
+    monkeypatch.setattr(Translator, "DENSE_NESTED", 1.01)
+    seen.clear()
+    ids, _ = _ids(_get(client, key, q, ["patent_id"], None, {"size": 100}))
+    assert ids == want
+    assert [s for s in seen if s.startswith("SELECT") and "LIMIT" in s][-1].split(" FROM ", 1)[1].startswith('"patents" m')
 
 
 # ------------------------------------------------------------------ what stays refused
