@@ -513,6 +513,10 @@ class Translator:
         # release AP: the page query joins cat.lapse_index as `li` (a sort on a lapse field), so a lapse criterion is a
         # plain predicate on that row instead of an IN or EXISTS subquery (q_lapse)
         self.lapse_join = False
+        # release AP: the page walks cat.lapse_index in patent_id order (LapseSQLiteSearch.search, a page in the default
+        # order with a broad lapse criterion), so another group's broad criterion stays a probe per row
+        self.lapse_walk = False
+        self.nested_share = None  # q_nested: the share of patents the last group criterion keeps (None: unknown)
 
     # ---- field resolution
     def resolve(self, field, ctx):
@@ -817,8 +821,10 @@ class Translator:
         parent_rows = self.meta.rows.get(self.meta.table)
         # release AP: a page sorted on a lapse field (lapse_join) cannot walk an index in sort order, so the probe form
         # would test every patent of the file; the set form drives that query from the group's matching rows instead
-        dense = (self.mode == "search" and self._p is not None and rows and parent_rows and not self.lapse_join
-                 and self._p * rows / parent_rows >= self.DENSE_NESTED)
+        # the share of patents the group's criterion keeps, by the stats (release AP: LapseSQLiteSearch._lapse_walks reads it)
+        self.nested_share = self._p * rows / parent_rows if (self._p is not None and rows and parent_rows) else None
+        dense = (self.mode == "search" and self.nested_share is not None
+                 and (not self.lapse_join or self.lapse_walk) and self.nested_share >= self.DENSE_NESTED)
         self._p = None
         if dense:
             # a dense group: probing the child per parent in sort order reaches the page size after a
@@ -1253,6 +1259,7 @@ class LapseSQLiteSearch:
     _local = threading.local()
     _meta_cache = {}
     STEER_DENSITY = 0.05  # estimated fraction of rows kept by the filter from which the sort index wins
+    LAPSE_WALK = True  # release AP: a default-order page with a broad lapse criterion walks the stored group (search)
 
     def __init__(self, path, timeout=60, cache_kb=400000, mmap_bytes=1073741824, count_cache=None,
                  count_cache_min_ms=20.0, request_budget=None):
@@ -1349,9 +1356,10 @@ class LapseSQLiteSearch:
             return query["query"] or {}
         return query
 
-    def _where(self, meta, query, mode="search", lapse_join=False):
+    def _where(self, meta, query, mode="search", lapse_join=False, lapse_walk=False):
         tr = Translator(meta, mode)
-        tr.lapse_join = lapse_join
+        tr.lapse_join = lapse_join or lapse_walk
+        tr.lapse_walk = lapse_walk
         sql = tr.where(self._query_body(query))
         return sql, tr.params, tr.density
 
@@ -1373,6 +1381,43 @@ class LapseSQLiteSearch:
             n = self._run(sql, params)[0][0]
             self._memo_put(index, sql, params, n, (time.perf_counter() - t0) * 1000)
         return n
+
+    @classmethod
+    def _and_items(cls, q):
+        """The clauses of an AND, nested ANDs flattened (the API wraps the caller's q beside its withdrawn filter)."""
+        if isinstance(q, dict) and set(q) == {"bool"} and isinstance(q["bool"], dict) and q["bool"] \
+                and not set(q["bool"]) - {"filter", "must"}:
+            out = []
+            for clause in ("filter", "must"):
+                s = q["bool"].get(clause, [])
+                for x in (s if isinstance(s, list) else [s]):
+                    out += cls._and_items(x)
+            return out
+        return [q]
+
+    def _lapse_walks(self, meta, query):
+        """Release AP (search): whether a page in patent_id order walks the stored lapse group instead of the patents. Yes
+        when the query's AND holds a broad lapse criterion (DENSE_NESTED of the patents or more by the stats) and
+        otherwise only broad criteria on other groups and the withdrawn filter: then the walk finds its page early. A
+        narrow criterion anywhere (a small assignee, a narrow lapse value, a criterion of the patent's own row) keeps the
+        usual plan, where that criterion's set or index drives the query."""
+        broad = False
+        for it in self._and_items(self._query_body(query)):
+            tr = Translator(meta, "search")
+            leaf = tr._equality_leaf(it) if isinstance(it, dict) else None
+            if leaf is not None and leaf[0] is None and leaf[1] == "withdrawn":
+                continue
+            tr.where(it)
+            if self._pure_lapse(it, meta.virtual):
+                wide = tr.density is not None and tr.density >= Translator.DENSE_NESTED
+                broad = broad or wide or Translator.LAPSE_FORM == "exists"
+                continue
+            if isinstance(it, dict) and set(it) == {"nested"} and isinstance(it["nested"], dict) \
+                    and it["nested"].get("path") in meta.nested and tr.nested_share is not None \
+                    and tr.nested_share >= Translator.DENSE_NESTED:
+                continue
+            return False
+        return broad
 
     @classmethod
     def _pure_lapse(cls, q, virtual):
@@ -1402,18 +1447,7 @@ class LapseSQLiteSearch:
         lapse = meta.lapse
         if lapse is None or not meta.rows.get(lapse["table"]) or meta.rows.get(lapse["table"]) != meta.rows.get(meta.table):
             return None
-        def and_items(q):
-            # the clauses of an AND, nested ANDs flattened (the API wraps the caller's q beside its withdrawn filter)
-            if isinstance(q, dict) and set(q) == {"bool"} and isinstance(q["bool"], dict) and q["bool"] \
-                    and not set(q["bool"]) - {"filter", "must"}:
-                out = []
-                for clause in ("filter", "must"):
-                    s = q["bool"].get(clause, [])
-                    for x in (s if isinstance(s, list) else [s]):
-                        out += and_items(x)
-                return out
-            return [q]
-        items = and_items(self._query_body(query))
+        items = self._and_items(self._query_body(query))
         rest, withdrawn, lapse_items = [], None, 0
         tr = Translator(meta, "count")
         for it in items:
@@ -1437,14 +1471,23 @@ class LapseSQLiteSearch:
             return None
         tr.lapse_join = True   # the lapse criteria as predicates on the stored row li, the other groups as li.patent_id IN sets
         where = tr.where(rest[0] if len(rest) == 1 else {"bool": {"filter": rest}}, ("li", None))
-        if withdrawn is not None:
-            where = f"({where}) AND " + ("li.\"expiry_status\" = 'withdrawn'" if withdrawn else "li.\"expiry_status\" IS NOT 'withdrawn'")
-        sql = f'SELECT count(*) FROM cat."{lapse["table"]}" li WHERE {where}'
-        n = self._memo_get(index, sql, tr.params)
+        src = f'cat."{lapse["table"]}" li'
+        wd = "li.\"expiry_status\" = 'withdrawn'"
+        params = list(tr.params)
+        if withdrawn is True:
+            sql = f"SELECT count(*) FROM {src} WHERE ({where}) AND {wd}"
+        elif withdrawn is False:
+            # all rows that pass, less the withdrawn ones: the first count reads only the index of the criterion's column
+            # (expiry_status is in no other index), the second the few withdrawn rows (19,458 on 20261215.2)
+            sql = f"SELECT (SELECT count(*) FROM {src} WHERE ({where})) - (SELECT count(*) FROM {src} WHERE {wd} AND ({where}))"
+            params = params + params
+        else:
+            sql = f"SELECT count(*) FROM {src} WHERE {where}"
+        n = self._memo_get(index, sql, params)
         if n is None:
             t0 = time.perf_counter()
-            n = self._run(sql, tr.params)[0][0]
-            self._memo_put(index, sql, tr.params, n, (time.perf_counter() - t0) * 1000)
+            n = self._run(sql, params)[0][0]
+            self._memo_put(index, sql, params, n, (time.perf_counter() - t0) * 1000)
         return n
 
     @classmethod
@@ -1769,8 +1812,24 @@ class LapseSQLiteSearch:
         # release AP: a sort on a field of the stored lapse group joins its row (one per patent, so the join keeps every
         # patent and no other), and the lapse criteria of the query become predicates on that row
         join = any(r.alias == "li" for r, _ in sort_spec)
-        where, params, density = self._where(meta, query, "search", lapse_join=join)
-        nullable = {r.sql: self._ref_nulls(meta, r) for r, _ in sort_spec}
+        key = meta.key
+        # release AP: a page in patent_id order (the default) with a broad lapse criterion walks the stored group in its
+        # own key order (the same order: cat.lapse_index is keyed by patent_id) and looks up a patent only for a row that
+        # passes the lapse test. Walking the patents instead probes the group for every patent until the page fills, which
+        # takes seconds where the matches sit far along the order (missed_fee 11.5: 3.3 s on staging, 0.23 s walking the
+        # group). Only where the group holds one row per patent of the file, as _lapse_count.
+        walk = False
+        lapse = meta.lapse
+        if (self.LAPSE_WALK and not join and lapse is not None and len(sort_spec) == 1 and sort_spec[0][0].alias == "m"
+                and sort_spec[0][0].column == key == "patent_id" and meta.rows.get(lapse["table"])
+                and meta.rows.get(lapse["table"]) == meta.rows.get(meta.table)):
+            walk = self._lapse_walks(meta, query)
+        where, params, density = self._where(meta, query, "search", lapse_join=join, lapse_walk=walk)
+        order_spec = sort_spec
+        if walk:
+            r0, o0 = sort_spec[0]
+            order_spec = [(FieldRef("li", lapse["table"], key, r0.es_type, False, False), o0)]
+        nullable = {r.sql: (False if walk else self._ref_nulls(meta, r)) for r, _ in order_spec}
         after = offset
         if after is not None and not isinstance(after, list):
             after = [after]
@@ -1778,15 +1837,15 @@ class LapseSQLiteSearch:
             if len(after) != len(sort_spec):
                 raise es_error("illegal_argument_exception",
                                f"search_after has {len(after)} value(s) but sort has {len(sort_spec)}.")
-            where = f"({where}) AND {self._after(sort_spec, after, params, nullable)}"
+            where = f"({where}) AND {self._after(order_spec, after, params, nullable)}"
         # missing values sort last (ES default); the IS NULL key is dropped for columns without NULLs so
         # SQLite can walk an index for the ORDER BY
         # (a descending lapse key needs no IS NULL key: SQLite puts NULLs last in a descending order already, and the
         # bare key lets the planner walk an index of the stored group such as sleeper_flag, prior)
         order = [(f"({r.sql} IS NULL), " if nullable[r.sql] and not (r.alias == "li" and o == "desc") else "")
-                 + f"{r.sql} {o.upper()}" for r, o in sort_spec] + ["m.rowid ASC"]
+                 + f"{r.sql} {o.upper()}" for r, o in order_spec] + ([] if walk else ["m.rowid ASC"])  # patent_id is unique
         top, nested = self._wanted(meta, fields)
-        key = meta.key
+        join = join or walk   # both read the stored row as `li` beside the patent's row `m`
         # (name in the row, expression): the main table's columns, and a lapse sort key under its own name (lapse.<field>)
         sel_items = [(c, c) for c in dict.fromkeys([key] + top + [r.column for r, _ in sort_spec if r.alias != "li"])]
         sel_items += [(f"lapse.{r.column}", r.sql) for r, _ in sort_spec if r.alias == "li"]
@@ -1813,7 +1872,11 @@ class LapseSQLiteSearch:
             return f'm."{name}"' if join else chr(34) + name + chr(34)
         sel = ", ".join(sel_expr(n, e) for n, e in sel_items)
         source = f'"{meta.table}" m{hint}'
-        if join:
+        if walk:
+            # CROSS JOIN keeps the stored group as the outer loop (SQLite does not reorder it), read in key order unless
+            # a narrow lapse criterion has an index of its own (then the planner takes that index and sorts the few rows)
+            source = f'cat."{lapse["table"]}" li CROSS JOIN "{meta.table}" m ON m."{key}" = li."patent_id"'
+        elif join:
             source += f' JOIN cat."{meta.lapse["table"]}" li ON li."patent_id" = m."{key}"'
         sql = (f"SELECT {sel} FROM {source} "
                f"WHERE {where} ORDER BY {', '.join(order)} LIMIT {size}")
