@@ -815,7 +815,9 @@ class Translator:
         inner = self._where(body.get("query", {}), ("c", npath))
         rows = self.meta.rows.get(child)
         parent_rows = self.meta.rows.get(self.meta.table)
-        dense = (self.mode == "search" and self._p is not None and rows and parent_rows
+        # release AP: a page sorted on a lapse field (lapse_join) cannot walk an index in sort order, so the probe form
+        # would test every patent of the file; the set form drives that query from the group's matching rows instead
+        dense = (self.mode == "search" and self._p is not None and rows and parent_rows and not self.lapse_join
                  and self._p * rows / parent_rows >= self.DENSE_NESTED)
         self._p = None
         if dense:
@@ -1357,6 +1359,8 @@ class LapseSQLiteSearch:
         meta = self.meta(index)
         n = self._complement_count(index, meta, query)
         if n is None:
+            n = self._lapse_count(index, meta, query)
+        if n is None:
             where, params, _ = self._where(meta, query, "count")
             n = self._count_where(index, meta, where, params)
         return {"count": n, "_shards": {"total": 1, "successful": 1, "skipped": 0, "failed": 0}}
@@ -1368,6 +1372,79 @@ class LapseSQLiteSearch:
             t0 = time.perf_counter()
             n = self._run(sql, params)[0][0]
             self._memo_put(index, sql, params, n, (time.perf_counter() - t0) * 1000)
+        return n
+
+    @classmethod
+    def _pure_lapse(cls, q, virtual):
+        """True when every criterion of q is on the lapse group (a nested query on it, or a bool of such)."""
+        if not isinstance(q, dict) or len(q) != 1:
+            return False
+        kind, body = next(iter(q.items()))
+        if kind == "nested":
+            return isinstance(body, dict) and body.get("path") in virtual
+        if kind == "bool" and isinstance(body, dict) and body and not set(body) - {"filter", "must", "should", "must_not"}:
+            subs = []
+            for clause in ("filter", "must", "should", "must_not"):
+                s = body.get(clause, [])
+                subs += s if isinstance(s, list) else [s]
+            return bool(subs) and all(cls._pure_lapse(s, virtual) for s in subs)
+        return False
+
+    def _lapse_count(self, index, meta, query):
+        """Release AP: total_hits of a query made of lapse criteria and criteria on other nested groups (CPC, assignees,
+        ...), besides the withdrawn flag the API adds by default (exclude_withdrawn), counted over the stored group
+        without reading the patents table: cat.lapse_index holds one row per patent of the file (the build checks it;
+        the two row counts are compared here too), and a patent is withdrawn exactly when its stored expiry_status is
+        withdrawn (lapse.expiry.expiry_record decides withdrawn before anything else). An index count over the group
+        instead of a probe per patent of the file (4.6 to 8 s on staging for lapse criteria alone, 2026-12-23), and
+        lookups in the group's small table instead of the patents table's rows beside a CPC or assignee set. None for
+        any other shape (a criterion on the patent's own fields), so the count takes the usual path."""
+        lapse = meta.lapse
+        if lapse is None or not meta.rows.get(lapse["table"]) or meta.rows.get(lapse["table"]) != meta.rows.get(meta.table):
+            return None
+        def and_items(q):
+            # the clauses of an AND, nested ANDs flattened (the API wraps the caller's q beside its withdrawn filter)
+            if isinstance(q, dict) and set(q) == {"bool"} and isinstance(q["bool"], dict) and q["bool"] \
+                    and not set(q["bool"]) - {"filter", "must"}:
+                out = []
+                for clause in ("filter", "must"):
+                    s = q["bool"].get(clause, [])
+                    for x in (s if isinstance(s, list) else [s]):
+                        out += and_items(x)
+                return out
+            return [q]
+        items = and_items(self._query_body(query))
+        rest, withdrawn, lapse_items = [], None, 0
+        tr = Translator(meta, "count")
+        for it in items:
+            leaf = tr._equality_leaf(it) if isinstance(it, dict) else None
+            if leaf is not None and leaf[0] is None and leaf[1] == "withdrawn" and len(leaf[2]) == 1 and withdrawn is None:
+                v = leaf[2][0]
+                if v in (False, 0, "false", "0"):
+                    withdrawn = False
+                    continue
+                if v in (True, 1, "true", "1"):
+                    withdrawn = True
+                    continue
+                return None
+            if self._pure_lapse(it, meta.virtual):
+                lapse_items += 1
+            elif not (isinstance(it, dict) and set(it) == {"nested"} and isinstance(it["nested"], dict)
+                      and it["nested"].get("path") in meta.nested):
+                return None   # a criterion of the patent's own row: the usual path
+            rest.append(it)   # a lapse criterion, or one on another group (CPC, assignees, ...): a set keyed by patent_id
+        if not lapse_items:
+            return None
+        tr.lapse_join = True   # the lapse criteria as predicates on the stored row li, the other groups as li.patent_id IN sets
+        where = tr.where(rest[0] if len(rest) == 1 else {"bool": {"filter": rest}}, ("li", None))
+        if withdrawn is not None:
+            where = f"({where}) AND " + ("li.\"expiry_status\" = 'withdrawn'" if withdrawn else "li.\"expiry_status\" IS NOT 'withdrawn'")
+        sql = f'SELECT count(*) FROM cat."{lapse["table"]}" li WHERE {where}'
+        n = self._memo_get(index, sql, tr.params)
+        if n is None:
+            t0 = time.perf_counter()
+            n = self._run(sql, tr.params)[0][0]
+            self._memo_put(index, sql, tr.params, n, (time.perf_counter() - t0) * 1000)
         return n
 
     @classmethod
@@ -1425,6 +1502,9 @@ class LapseSQLiteSearch:
         ver = self.data_version()
         if self.meta(index).schema == "txt":
             ver = f"{ver}+text:{self.text_data_version()}"
+        if 'cat."' in sql:
+            # release AP: a count that reads the stored lapse group depends on the catalog file too
+            ver = f"{ver}+catalog:{self.catalog}"
         raw = "\n".join([ver, index, sql, json.dumps(list(params), default=str)])
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -1701,8 +1781,10 @@ class LapseSQLiteSearch:
             where = f"({where}) AND {self._after(sort_spec, after, params, nullable)}"
         # missing values sort last (ES default); the IS NULL key is dropped for columns without NULLs so
         # SQLite can walk an index for the ORDER BY
-        order = [(f"({r.sql} IS NULL), " if nullable[r.sql] else "") + f"{r.sql} {o.upper()}"
-                 for r, o in sort_spec] + ["m.rowid ASC"]
+        # (a descending lapse key needs no IS NULL key: SQLite puts NULLs last in a descending order already, and the
+        # bare key lets the planner walk an index of the stored group such as sleeper_flag, prior)
+        order = [(f"({r.sql} IS NULL), " if nullable[r.sql] and not (r.alias == "li" and o == "desc") else "")
+                 + f"{r.sql} {o.upper()}" for r, o in sort_spec] + ["m.rowid ASC"]
         top, nested = self._wanted(meta, fields)
         key = meta.key
         # (name in the row, expression): the main table's columns, and a lapse sort key under its own name (lapse.<field>)
