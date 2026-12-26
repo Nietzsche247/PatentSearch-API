@@ -129,6 +129,15 @@ SUPABASE_JWT_ISSUER = os.environ.get("SUPABASE_JWT_ISSUER", f"{SUPABASE_URL}/aut
 # Free tier: requests per UTC calendar month and per minute (the per-minute figure is upstream's 45/m)
 LAPSE_FREE_MONTHLY_LIMIT = int(os.environ.get("LAPSE_FREE_MONTHLY_LIMIT", "1000"))
 LAPSE_FREE_MINUTE_LIMIT = int(os.environ.get("LAPSE_FREE_MINUTE_LIMIT", "45"))
+# Release AU, the renewal report (API/lapse_renewal.py; Aaron's decisions of 2026-12-23 and 2026-12-24). Reports have no
+# charge until about late May 2027: no payment path exists. The price is shown as text only and is this one value; the
+# report, the page and the refusal over the free limit all read it. Note for the day paid reports open: consumers in the EU
+# and the UK are to be kept from paid products then (not a matter for this release).
+LAPSE_RENEWAL_PRICE_USD = int(os.environ.get("LAPSE_RENEWAL_PRICE_USD", "20"))           # a report of 11 to 250 patents, once paid
+LAPSE_RENEWAL_FREE_PATENTS = int(os.environ.get("LAPSE_RENEWAL_FREE_PATENTS", "10"))     # utility or reissue patents per report
+LAPSE_RENEWAL_FREE_PER_DAY = int(os.environ.get("LAPSE_RENEWAL_FREE_PER_DAY", "5"))      # reports per account per UTC day
+LAPSE_RENEWAL_PAID_MAX = int(os.environ.get("LAPSE_RENEWAL_PAID_MAX", "250"))            # numbers read in one report
+LAPSE_RENEWAL_USPTO_FEES_URL = os.environ.get("LAPSE_RENEWAL_USPTO_FEES_URL", "https://fees.uspto.gov/MaintenanceFees/")
 # Fallback data_version for a search database with no `_lapse_build.data_version` row (files built before the
 # refresh runner); otherwise the version comes from the served file (API/search_sqlite.py read_data_version)
 LAPSE_DATA_VERSION = os.environ.get("LAPSE_DATA_VERSION", "")

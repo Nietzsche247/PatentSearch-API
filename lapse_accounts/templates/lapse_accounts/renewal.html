@@ -1,0 +1,76 @@
+{% extends "lapse_accounts/base.html" %}
+{% block title %}{% if example %}Maintenance fee report: an example{% else %}Maintenance fee report for US patents{% endif %}{% endblock %}
+{% block head %}<meta name="description" content="Up to {{ limits.free_patents }} US patents in one report: each maintenance fee window with what the USPTO fee record shows for it, the fee at each entity size with the grace-period surcharge, the next fee, and how often owners of similar patents paid it. CSV and JSON export.">
+  <link rel="canonical" href="{{ site }}/renewal/{% if example %}example/{% endif %}">{% endblock %}
+{% block css %}
+    /* the maintenance fee report page (release AU): tokens only; light and dark come from _tokens.css */
+    .pr-header, .pr-main, .pr-footer { max-width: 1200px; }
+    [hidden] { display: none !important; }
+    .field { margin: 0 0 var(--s-3); }
+    .field > label { display: block; font-weight: 600; margin: 0 0 var(--s-1); }
+    input[type=password], textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: var(--radius); padding: var(--s-2); width: 100%; max-width: 100%; }
+    textarea:focus-visible, input:focus-visible, h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    button { font: inherit; min-height: 40px; padding: var(--s-2) var(--s-3); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+    button.quiet { background: var(--bg); color: var(--accent); }
+    button[disabled] { cursor: progress; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+    .row a { display: inline-block; padding: var(--s-1) 0; }
+    .msg:empty { display: none; }
+    .msg { padding: var(--s-2) var(--s-3); border-radius: var(--radius); margin: 0 0 var(--s-3); }
+    .msg.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .price { border-left: 3px solid var(--border); padding-left: var(--s-3); }
+    .rn-notes { font-size: var(--t-sm); color: var(--muted); }
+    .rn-notes li { margin: 0 0 var(--s-1); }
+{% include "lapse_accounts/_renewal.css" %}
+    @media print {
+      .pr-header nav, .pr-menu, .pr-lookup, #rn-form, #rn-controls, .rn-noprint, .pr-footer nav { display: none !important; }
+      .rn-card { break-inside: avoid; }
+      .pr-scroll { overflow: visible !important; }
+    }
+{% endblock %}
+{% block body %}
+    <h1>{% if example %}Maintenance fee report: an example{% else %}Maintenance fee report for US patents{% endif %}</h1>
+    <p class="lead">Paste up to {{ limits.free_patents }} US patent numbers. See each maintenance fee window, what the USPTO fee record shows for it, the fee by entity size, and how often owners of similar patents paid it.</p>
+    <p class="price">{{ price_line }}</p>
+    <noscript><p class="msg warn">{% if example %}The example report below comes drawn from the server. A report of your own is built in your browser and needs JavaScript.{% else %}This page builds the report in your browser and needs JavaScript.{% endif %} The API answers the same report: POST /api/v1/renewal/.</p></noscript>
+{% if problem %}    <p class="msg warn" role="alert">{{ problem }}</p>
+{% endif %}
+    <form id="rn-form" class="card rn-noprint">
+      <h2>Build a report</h2>
+      <p class="muted">Each report is one request to the API with your key, one of the requests in its monthly allowance, and one of the {{ limits.free_reports_a_day }} reports a day of your account.</p>
+      <div class="field">
+        <label for="rn-key">Your API key</label>
+        <input id="rn-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="rn-key-help">
+        <p id="rn-key-help" class="muted">Held by this page while it is open and sent only to this site's API. No key yet? <a href="/api/v1/meta/signup/">Get a free key</a>.</p>
+      </div>
+      <div class="field">
+        <label for="rn-list">Patent numbers, up to {{ limits.free_patents }}</label>
+        <textarea id="rn-list" rows="5" spellcheck="false" aria-describedby="rn-list-help"></textarea>
+        <p id="rn-list-help" class="muted">One per line, or separated by spaces or commas, with or without US and a kind code: 10905426, US 9,265,192 B2, RE31177. Design and plant patents owe no maintenance fees; they are listed and not counted.</p>
+      </div>
+      <div class="row">
+        <button type="submit" id="rn-go">Build the report</button>
+        <a href="/renewal/example/">See an example report</a>
+      </div>
+    </form>
+    <p id="rn-status" class="muted rn-noprint" role="status" aria-live="polite"></p>
+    <p id="rn-alert" class="msg warn rn-noprint" role="alert"></p>
+
+    <section id="rn-result" aria-labelledby="rn-result-h"{% if not example %} hidden{% endif %}>
+      <h2 id="rn-result-h" tabindex="-1">The report</h2>
+      <p id="rn-summary">{% if example %}{{ example.summary }}{% endif %}</p>
+      <div class="row rn-noprint" id="rn-controls" hidden>
+        <button type="button" id="rn-csv">Download CSV</button>
+        <button type="button" id="rn-json">Download JSON</button>
+        <button type="button" id="rn-print" class="quiet">Print or save as PDF</button>
+      </div>
+      <div class="rn-cards" id="rn-cards">{% if example %}{% for r in example.rows %}
+{% include "lapse_accounts/_renewal_card.html" with r=r head=True %}{% endfor %}{% endif %}</div>
+      <h3>About these facts</h3>
+      <ul class="rn-notes">{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    </section>
+{% if example %}    {{ example|json_script:"rn-example" }}
+{% endif %}{% endblock %}
+{% block footer_extra %}    <p>This report is information from USPTO data with its as-of dates. It is not legal advice and does not say whether to pay a fee.</p>{% endblock %}
+{% block scripts %}<script>{% include "lapse_accounts/_renewal.js" %}</script>
+{% endblock %}

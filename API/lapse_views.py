@@ -269,6 +269,9 @@ class RecordPage(APIView):
         from API import lapse_permalinks
 
         claims = lapse_permalinks.page_claims(searcher, pid)  # the claims with a link to each claim and element (gate S0.4)
+        from API import lapse_renewal
+
+        fees = lapse_renewal.fee_block(searcher, pid, base_url(request))  # release AU: the maintenance fee block, no key
         from API import lapse_record
         from lapse_accounts import metering, previews
         from lapse_accounts.triage_page import csp_for
@@ -296,6 +299,7 @@ class RecordPage(APIView):
             "preview": previews.record_page(pid, title),   # release AE: the link preview (our text, a static card)
             "canonical": previews.record_url(pid),          # release AG: the stable address the sitemap lists, as og:url
             "lookup_value": pid,                             # release AK: the header's number box holds the page's number (the canvas's Record)
+            "fees": fees,                                    # release AU: the maintenance fee block (None when the data cannot give it)
         })
         bad = lapse_wording.check_banned(lapse_record.own_text(html))   # all the page's own words, none of the patent's
         if bad:

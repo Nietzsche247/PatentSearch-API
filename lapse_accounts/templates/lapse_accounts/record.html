@@ -123,6 +123,7 @@
     .onpage { font-size: var(--t-sm); display: flex; flex-direction: column; gap: 6px; }
     .trust { font-size: 13px; }
     .cites { overflow-wrap: anywhere; }
+{% if fees %}{% include "lapse_accounts/_renewal.css" %}{% endif %}
     @media (max-width: 719px) {
       dl { grid-template-columns: 1fr; gap: 0 var(--s-3); }
       dd { margin-bottom: var(--s-2); }
@@ -196,6 +197,12 @@
         <p class="fact-note">A fact about the record with its basis and its as-of date, not legal advice.</p>
       </div>
     </section>
+    {% if fees %}<section aria-labelledby="fees">
+      <h2 id="fees">Maintenance fees</h2>
+      <p class="rn-asof">From the USPTO maintenance fee record as of {{ fees.fee_record_as_of }} and the USPTO fee schedule effective {{ fees.fee_schedule.effective_from }}, on {{ fees.report_date }}. {{ fees.day_rule }} Information from USPTO data, not legal advice; it does not say whether to pay a fee.</p>
+{% include "lapse_accounts/_renewal_card.html" with r=fees.row head=False %}
+      <p class="rn-asof">For up to {{ fees.free_patents }} patents at once, with the CSV export: the <a href="/renewal/">maintenance fee report</a> (<a href="/renewal/example/">an example</a>).</p>
+    </section>{% endif %}
     <section aria-labelledby="citations">
       <h2 id="citations">Citations</h2>
       <p class="cites">{% if ident.cited is not None %}References cited on the grant: <span class="mono">{{ ident.cited }}</span> US patent document{{ ident.cited|pluralize }} &#183; {% endif %}{% if ident.cited_by is not None %}Cited by: <span class="mono">{{ ident.cited_by }}</span> US patent{{ ident.cited_by|pluralize }} in this data &#183; {% endif %}Lists through the API: <a class="mono" href="/api/v1/patent/us_patent_citation/{{ pid }}/">/api/v1/patent/us_patent_citation/{{ pid }}/</a> (needs a free key, as the links under Get this as data)</p>
@@ -246,7 +253,7 @@
     </div>
     <nav class="onpage" aria-label="On this page">
       <h2>On this page</h2>
-      <ul>{% if claims.state == "ok" %}<li><a href="#claims">Claims</a></li>{% endif %}<li><a href="#status">Status</a></li><li><a href="#citations">Citations</a></li>{% if family %}<li><a href="#family">Family</a></li>{% endif %}<li><a href="#json">Record JSON</a></li><li><a href="#get-data">Get this as data</a></li></ul>
+      <ul>{% if claims.state == "ok" %}<li><a href="#claims">Claims</a></li>{% endif %}<li><a href="#status">Status</a></li>{% if fees %}<li><a href="#fees">Maintenance fees</a></li>{% endif %}<li><a href="#citations">Citations</a></li>{% if family %}<li><a href="#family">Family</a></li>{% endif %}<li><a href="#json">Record JSON</a></li><li><a href="#get-data">Get this as data</a></li></ul>
     </nav>
     </div>
 {% endblock %}

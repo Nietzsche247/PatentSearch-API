@@ -2,9 +2,10 @@
 unchanged. Set by `pvapi/settings/lapse_local.py` (ROOT_URLCONF); upstream settings keep theirs."""
 from django.urls import URLResolver, include, path, re_path
 
-from API import (lapse_brief, lapse_extract, lapse_filing, lapse_rules, lapse_structure, lapse_structure_counts,
+from API import (lapse_brief, lapse_extract, lapse_filing, lapse_renewal, lapse_rules, lapse_structure, lapse_structure_counts,
                  lapse_structure_s1d, lapse_triage, lapse_views)
-from lapse_accounts import demo, filing_pages, legal, mail, public, question_pages, site_pages, swagger, triage_page, waitlist
+from lapse_accounts import (demo, filing_pages, legal, mail, public, question_pages, renewal_page, site_pages, swagger, triage_page,
+                            waitlist)
 from pvapi.urls import urlpatterns as upstream_urlpatterns
 
 
@@ -36,6 +37,9 @@ urlpatterns = [
     # the triage table (gate S1.8L): up to 500 patents in one answer, computed on read; keyed and throttled the same, plus one
     # table at a time per key
     re_path(r"^api/v1/structure/triage/?$", lapse_triage.TriageView.as_view(), name="structure-triage"),
+    # release AU: the maintenance fee report (the renewal report) for up to 10 patents with no charge; keyed and throttled the
+    # same, plus a daily count of reports per account
+    re_path(r"^api/v1/renewal/?$", lapse_renewal.RenewalView.as_view(), name="api-renewal"),
     # the structure layer S1-D (release AG, gate S1D.4; experimental): one patent's units on read, its names_same_part links
     # from the structure file, the text at one locator, and the units query; keyed and throttled the same. The query route
     # first, so the path without a number is never read as a patent number
@@ -86,6 +90,10 @@ urlpatterns = [
     # example is built on read from a fixed list, without a key
     re_path(r"^triage/?$", triage_page.page, name="triage"),
     re_path(r"^triage/example/?$", triage_page.example, name="triage-example"),
+    # release AU (lapse_accounts/renewal_page.py): the maintenance fee report's page, which sends the visitor's key to the API
+    # from the browser, and its example, built on read from a fixed list without a key
+    re_path(r"^renewal/?$", renewal_page.page, name="renewal"),
+    re_path(r"^renewal/example/?$", renewal_page.example, name="renewal-example"),
     # release AD (1.22.0; lapse_accounts/site_pages.py): the page for agents (the MCP server's install lines and tools, the key
     # rule, the machine-readable files), and the record page's address without a number, a temporary redirect to the docs
     re_path(r"^agents/?$", site_pages.agents, name="agents"),

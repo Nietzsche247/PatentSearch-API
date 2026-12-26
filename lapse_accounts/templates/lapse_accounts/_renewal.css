@@ -1,0 +1,22 @@
+    /* the maintenance fee report's cards (release AU): /renewal/ and the record page's fee block; tokens only */
+    .rn-cards { display: flex; flex-direction: column; gap: var(--s-4); }
+    .rn-card { border: 1px solid var(--border); border-radius: 6px; padding: var(--s-3) 18px; display: flex; flex-direction: column; gap: var(--s-2); overflow-wrap: anywhere; }
+    .rn-card > * { margin: 0; }
+    .rn-head { font-size: var(--t-lg); margin: 0; }
+    .rn-head a { display: inline-block; padding: 2px 0; font-family: var(--mono); }
+    .rn-kind, .rn-links, .rn-peer, .rn-note, .rn-asof { font-size: 13px; color: var(--muted); }
+    .rn-kind { font-family: var(--font); font-weight: 400; }
+    .rn-title { font-weight: 600; }
+    .rn-peer { display: block; margin-top: var(--s-1); }
+    .rn-links a { display: inline-block; padding: 2px 0; min-height: 24px; }
+    .rn-facts { margin: 0; display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--s-1) var(--s-3); font-size: var(--t-sm); }
+    .rn-facts dt { color: var(--muted); }
+    .rn-facts dd { margin: 0; }
+    table.rn-win { border-collapse: collapse; font-size: var(--t-sm); min-width: 100%; }
+    table.rn-win th, table.rn-win td { border: 1px solid var(--border); padding: var(--s-2); text-align: left; vertical-align: top; min-width: 9em; }
+    table.rn-win thead th { background: var(--surface); }
+    table.rn-win tbody th { font-weight: 600; white-space: nowrap; min-width: 0; }
+    @media (max-width: 719px) {
+      .rn-facts { grid-template-columns: 1fr; gap: 0 var(--s-3); }
+      .rn-facts dd { margin-bottom: var(--s-2); }
+    }

@@ -1,0 +1,23 @@
+{% comment %}One patent of the maintenance fee report (release AU), for the /renewal/ example and the record page's fee block: the
+sentences come in the report row as written by the patentref clone's lapse.renewal (display, dates_text, record_text,
+amount_text, peers.text); this template only places them. The page's script (_renewal.js, card()) draws the same markup.
+r: the row; head: show the number and title as the card's heading (the record page has its own).{% endcomment %}<article class="rn-card" id="rn-{{ r.patent_id }}">
+{% if head %}  <h3 class="rn-head"><a href="{{ r.permalink }}">US {{ r.patent_id }}</a> <span class="rn-kind">{{ r.kind_text }}</span></h3>
+{% if r.title %}  <p class="rn-title"><span data-user-content="true">{{ r.title }}</span></p>
+{% endif %}{% endif %}  <dl class="rn-facts">
+    <dt>Status</dt><dd>{{ r.display.status }}</dd>
+{% if r.display.fee_dates_from %}    <dt>Fee dates count from</dt><dd>{{ r.display.fee_dates_from }}</dd>
+{% endif %}{% if r.owner_at_grant %}    <dt>Owner at grant</dt><dd><span data-user-content="true">{{ r.owner_at_grant }}</span></dd>
+{% endif %}{% if r.display.entity %}    <dt>Entity size</dt><dd>{{ r.display.entity }}</dd>
+{% endif %}{% if r.display.next_fee %}    <dt>Next fee</dt><dd>{{ r.display.next_fee }}</dd>
+{% endif %}{% if r.display.lapse %}    <dt>Lapse</dt><dd>{{ r.display.lapse }}</dd>
+{% endif %}  </dl>
+{% if r.note %}  <p class="rn-note">{{ r.note }}</p>
+{% endif %}{% if r.windows %}  <div class="pr-scroll" tabindex="0" role="region" aria-label="Maintenance fees of US {{ r.patent_id }}">
+  <table class="rn-win">
+    <thead><tr><th scope="col">Fee</th><th scope="col">Window</th><th scope="col">Fee record</th><th scope="col">Amount</th></tr></thead>
+    <tbody>{% for w in r.windows %}<tr class="rec-{{ w.record }}"><th scope="row">{{ w.name }}</th><td>{{ w.dates_text }}</td><td>{{ w.record_text }}{% if w.peers %}<span class="rn-peer">{{ w.peers.text }}</span>{% endif %}</td><td>{{ w.amount_text }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+{% endif %}  <p class="rn-links"><a href="{{ r.links.uspto_patent_center }}" rel="nofollow">US {{ r.patent_id }} at USPTO Patent Center</a></p>
+</article>
