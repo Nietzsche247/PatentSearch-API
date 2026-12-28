@@ -1,4 +1,34 @@
-from API.exceptions import InvalidFieldException
+import json
+
+from API.exceptions import LIST_WHERE_OBJECT, InvalidFieldException, InvalidQueryStringError
+
+# Release AP (PatentRef 1.34.0): a q the grammar cannot read answers 400 ERR_Q with a reason that shows the shape to send,
+# where a value of the wrong JSON type used to raise an AttributeError (an HTML 500). Example fields for the reasons:
+EXAMPLE_FIELD = {"range": "patent_date", "fulltext": "patent_title", "string": "patent_title", "equality": "patent_title"}
+
+
+def _shown(value, limit=60):
+    """A JSON value as the reason shows it: ASCII, cut to limit characters."""
+    s = json.dumps(value, ensure_ascii=True, separators=(",", ":"))
+    return s if len(s) <= limit else s[: limit - 3] + "..."
+
+
+def criterion_pair(component, top=False):
+    """The key and value of one criterion of q (an object of one key). A list keeps upstream's 400 text; another value, or
+    an empty object inside q, answers 400 ERR_Q with the reason. An object of more keys keeps upstream's reading (the key it
+    lists before the others). q itself empty or null raises IndexError as upstream did: a lookup endpoint (the cpc, uspc, ipc and wipo lists)
+    reads that as no q (PVAPIView.parse_request_to_api); another endpoint never gets here without q."""
+    if top and (component is None or component == {}):
+        raise IndexError("q is empty")
+    if isinstance(component, dict):
+        if component:
+            return extract_key_value(component)
+        raise InvalidQueryStringError('q could not be read: an empty object {} where a criterion was expected, like {"patent_title":"pool"}')
+    if isinstance(component, list):
+        raise InvalidQueryStringError(LIST_WHERE_OBJECT)
+    raise InvalidQueryStringError(
+        f'q could not be read: {_shown(component)} where a criterion was expected. Each criterion is an object of one key, '
+        f'like {{"patent_title":"pool"}} or {{"_text_any":{{"patent_title":"pool"}}}}')
 
 
 class QueryParser:
@@ -164,7 +194,7 @@ class QueryParser:
         # `allowed_fields` contains just the top-level fields, not the nested sub-fields
         # note `keyword_suffix_fields` is passed from the endpoint class as `self.keyword_field_translations`, which contains the list of nested fields
         parent = True  # represents an operator is the key at this level
-        operator, value = extract_key_value(query_component)
+        operator, value = criterion_pair(query_component, top=(level == 0))
         operator_setting = self.clauses.get(
             operator, self.clauses.get("_eq")
         )  # get the settings for this operator, using the equality setting as default.
@@ -182,6 +212,10 @@ class QueryParser:
             components = []
             if operator == "_not":
                 value = [value]
+            elif not isinstance(value, list):
+                raise InvalidQueryStringError(
+                    f'q could not be read: {operator} takes a list of criteria, like {{"{operator}":[{{"patent_date":"2020-01-07"}},'
+                    f'{{"patent_type":"utility"}}]}}, not {_shown(value)}')
             for q_term in value:
                 components.append(
                     self.generate_search_query(
@@ -199,10 +233,19 @@ class QueryParser:
 
         else:  # operator_setting['type'] != 'conjunction'
             if parent:  # operator active
+                if not isinstance(value, dict) or not value:
+                    example = EXAMPLE_FIELD.get(operator_setting["type"], "patent_title")
+                    sample = value if isinstance(value, (str, int, float)) and not isinstance(value, bool) else "pool"
+                    raise InvalidQueryStringError(
+                        f"q could not be read: {operator} takes an object of one field and its value, like "
+                        f'{{"{operator}":{{"{example}":{_shown(sample, 40)}}}}}, not {_shown(value)}')
                 field, value = extract_key_value(value)
             else:  # non-operators (fields)
                 field = operator
                 operator = ""  # remaining operation depends on operator_setting, which matches the operator or defaults to _eq
+                inside = self.operator_inside(field, value)
+                if inside:
+                    raise InvalidQueryStringError(inside)
             if field not in allowed_fields and not any(
                 [field.startswith(f"{x}.") for x in allowed_fields]
             ):
@@ -226,6 +269,21 @@ class QueryParser:
                     "nested": {"path": current_nested_path, "query": component}
                 }
         return component
+
+    def operator_inside(self, field, value):
+        """The 400 reason when a field's value is an object whose keys are all operators of the grammar (the operator inside
+        the field: {"patent_title": {"_text_any": "pool"}}), else None. Another object goes on to the search backend as
+        before (an Elasticsearch match object such as {"query": "pool", "operator": "and"} keeps working)."""
+        if not isinstance(value, dict) or not value or not all(k in self.clauses for k in value):
+            return None
+        conj = [k for k in value if self.clauses[k].get("type") == "conjunction"]
+        if conj:
+            return (f"q could not be read: {conj[0]} is inside the field {field}. Put {conj[0]} outside the fields, like "
+                    f'{{"{conj[0]}":[{{"{field}":"pool"}},{{"patent_date":"2020-01-07"}}]}}')
+        parts = [{k: {field: v}} for k, v in value.items()]
+        fixed = parts[0] if len(parts) == 1 else {"_and": parts}
+        return (f"q could not be read: put the operator outside the field, like {_shown(fixed, 160)}, "
+                f"not {_shown({field: value}, 120)}")
 
     def get_involved_fields(self):
         return self.involved_fields

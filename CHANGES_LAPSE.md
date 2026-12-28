@@ -99,6 +99,10 @@ that the handler's final branch passes to DRF, and `LapseErrorHeadersMiddleware`
   `description_text`, `draw_desc_text`) with no `patent_id` in the same `_and` answers 400 ERR_Q (the cost cap) on
   a table above 20,000 rows, where Elasticsearch answered from its term dictionary; a needle holding a space or
   punctuation answers no rows, as Elasticsearch did (2026-10-09 section below).
+* Since PatentRef 1.34.0 (release AP): a q with the operator inside the field (`{"patent_title": {"_text_any": "pool"}}`),
+  an operator given a plain value (`{"_text_any": "pool"}`), and `_begins` or `_contains` on a numeric, date or boolean
+  field answer 400 ERR_Q with X-Status-Reason showing the shape to send, where upstream answered 500 ERR_ES (an HTML 500
+  for the plain value). The contract example of the documented doc bug expects that 400 (2026-12-28 section below).
 
 ## Sample database (built 2026-09-26, not committed)
 
@@ -1654,3 +1658,31 @@ Release AS answers the key farm of December 2026: one operator minted 86 Free ke
 | `lapse_accounts/throttling.py` | `AddressDayThrottle` counts Free-plan account keys only (no other plan is sold yet) | the public words say "across all its Free keys" |
 
 Tests: `lapse_accounts/tests/test_as_signup_keys.py` (new): the revoked account (create and rotate refused, nothing asked of Supabase) and a rotation that is not a revocation; the confirmed email (unconfirmed, Supabase down or answering 5xx, 401, another account, the settings confirming nobody, the settings' 10 minutes and their day, the switch); keys a day per account; the throwaway list (the maintained file, a subdomain, Proton, Tuta, GMX allowed, the box's own list read again); the list file's form; new accounts per address, per domain in 30 days and on a public mail service, the counters a refusal gives back; existing accounts never counted as new; the key-burst counters; the daily cap per address across keys, what it leaves out and its number; the shared addresses; the reasons in plain words. `lapse_accounts/tests/test_as_gunicorn_conf.py` (new). `lapse_accounts/tests/conftest.py`: Supabase Auth's answers with no network (`supabase_auth`). `lapse_accounts/tests/test_skills_page.py` (wave 19, new) with the license MIT and the repository link. `lapse_accounts/tests/test_as_record_pages.py` (new): the pages' own rate, the site's 429 page with Retry-After, 40 pages in a minute all served, the five links with nofollow; `test_as_signup_keys.py`: the key-burst check never degrades the status and the public figures leave it out, the daily cap counts Free keys only; `test_record_anchors.py` and `test_site_pages.py` pin the links with nofollow.
+
+## 2026-12-28 pending approval: release AP, a q the API could not read answers 400 ERR_Q with the shape to send (PatentRef 1.34.0)
+
+All 154 answers of 500 to the hosted MCP server from 2026-12-23 to 12-28 were GET /api/v1/patent/ from search_patents with a q
+of the wrong shape, and direct callers hit the same on /api/v1/patent/ and /api/v1/assignee/: 149 with the operator inside the
+field (`{"field": {"_op": value}}`: the search backend's parsing_exception, which API/exceptions.py left at 500 ERR_ES), 5 with
+the operator given a plain value (an AttributeError in API/queryparser.py, an HTML 500), and direct calls with `_begins` or
+`_contains` on a date field (a query_shard_exception, 500 because the handler looked for failed_shards, which the SQLite
+backend does not send). The MCP passed "HTTP 500 ERR_ES: Internal Server Error" on, so the calling model could not tell what
+to change. The coordinator's call of 2026-12-28: answer 400 ERR_Q with a reason, and leave upstream parity for these.
+
+| File | Change | Why |
+|---|---|---|
+| `API/queryparser.py` | `criterion_pair`: a criterion that is not an object (a string, a number, null) or an empty object inside q answers 400 ERR_Q with the reason; a list keeps upstream's text (`LIST_WHERE_OBJECT`); q itself empty or null raises IndexError as before (a lookup endpoint reads it as no q). An operator's value that is not an object of a field (`{"_text_any": "pool"}`), and `_and` or `_or` given something other than a list, answer 400 with the shape to send, the caller's own value in it. `QueryParser.operator_inside`: a field whose value is an object of the grammar's operators answers 400 with the caller's query turned the right way round (`{"_text_any":{"patent_title":"pool"}}`, two operators as an `_and`); an object of other keys goes to the backend as before, so an Elasticsearch match object such as `{"query": ..., "operator": "and"}` keeps working | each of these was a 500; the reason tells a person or a model what to send |
+| `API/exceptions.py` | parsing_exception and query_shard_exception answer 400 ERR_Q (`parsing_reason`, `shard_reason`: the operator inside the field, a nested field written as an object, a sort order, `_begins` or `_contains` on a date field ("Date fields take _gte, _lte, _gt, _lt or an exact date") or on a number or boolean field, a sort on a field the data cannot sort on); failed_shards read with a fallback to root_cause (Elasticsearch's number_format_exception inside it stays upstream's 400); every X-Status-Reason made one line of printable ASCII, at most 400 characters (`header_text`), so a reason Django cannot encode cannot turn a 400 into a 500; one line in the API log for each answer of 500 or more (`log_server_error`: method, path without the query string, exception class and a short message with emails, IP addresses and long key-like tokens replaced; never the body) | the 500s that remain can be told apart later, the POST ones included |
+| `lapse_accounts/public.py` | `/docs/errors/ERR_Q` lists the three shapes; `/docs/errors/ERR_ES` no longer names prefix and wildcard on numeric, date and boolean fields | they answer 400 now |
+| `lapse_tools/compat/run_contract.py` | `expected_status`: the documented doc bug (ex4_DOC_BUG_field_outside_operator) expects 400 ERR_Q; the report's note names upstream's 500 ERR_ES | the daily contract probe (patentref ops/systemd/contract-probe.sh runs this file from the fork clone) and deploy_release.sh's contract check read the new expectation from the same commit as the new answer |
+
+Tests: `lapse_accounts/tests/test_ap_q_shapes.py` (new, 48): the operator inside the field for _text_any, _text_all, _gte,
+_contains, _text_phrase and _begins (on assignees.assignee_organization, applicants.applicant_organization, patent_date and
+patent_title, as the logged calls sent them), two operators inside one field, one inside an `_and` or an `_or`, `_or` inside
+a field, a POST body, an object of other keys (from the backend); the plain value of each operator, `_and` and `_or` not
+given a list, a string, a number, null or an empty object as a criterion, `_neq` given a plain value; the list keeping
+upstream's text; a non-ASCII value shown as ASCII; `_contains` and `_begins` on patent_date (alone and inside an `_and`) and
+`_begins` on withdrawn; ten well-formed queries giving the same rows (the Elasticsearch match object included); every
+contract example with the upstream parser's recorded query parsing to that same query; the doc bug's own reason; the
+contract runner's expectation; the reasons alone and Elasticsearch's failed_shards; the log line of an unexpected 500 and of
+an Elasticsearch-shaped 500 (one line each, no query text, email, address or key) and none for a 400.

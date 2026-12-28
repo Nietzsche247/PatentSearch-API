@@ -162,9 +162,15 @@ def send(base, key, ex, o_override=None):
 
 
 def expected_status(ex):
+    # Release AP (PatentRef 1.34.0): the documented upstream query with the operator inside the field answers 400 ERR_Q with
+    # the shape to send in X-Status-Reason; upstream answered it 500 ERR_ES, and so did PatentRef up to 1.33.0 (a listed
+    # difference since 1.34.0, coordinator's call of 2026-12-28)
     if "DOC_BUG" in ex["id"]:
-        return 500, "ERR_ES"
+        return 400, "ERR_Q"
     return 200, None
+
+
+UPSTREAM_STATUS = {"DOC_BUG": "500 ERR_ES"}   # what upstream answers where PatentRef differs, for the report's note
 
 
 DEFAULT_F = {  # upstream endpoint defaults, used for detail views (examples carry effective_f for list views)
@@ -216,7 +222,8 @@ def run_example(base, key, ex):
     if want != 200:
         if want_code and hdrs.get("X-Status-Reason-Code") != want_code:
             reasons.append(f"X-Status-Reason-Code {hdrs.get('X-Status-Reason-Code')} (want {want_code})")
-        notes.append(f"{status} {hdrs.get('X-Status-Reason-Code')} as upstream")
+        upstream = next((v for k, v in UPSTREAM_STATUS.items() if k in ex["id"]), None)
+        notes.append(f"{status} {hdrs.get('X-Status-Reason-Code')}" + (f", upstream {upstream}" if upstream else " as upstream"))
         return reasons, notes, None
     is_detail = ex["endpoint"].rstrip("/").split("/")[-1] not in ("patent", "inventor", "assignee", "location",
                                                                    "us_patent_citation")
