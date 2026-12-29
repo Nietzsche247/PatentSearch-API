@@ -147,6 +147,16 @@ def test_the_repo_dates_privacy_beta_4_and_its_register_by_the_deploy(docs, monk
     monkeypatch.setattr(settings, "LAPSE_LEGAL_DIR", str(real), raising=False)
     if legal.posting("privacy") is None:
         pytest.skip("this patentref checkout writes the privacy dates by hand (before release wave4-Q)")
+    if "Version: beta-5." in legal.raw_doc("privacy"):
+        # release AP: Privacy Policy beta-5 is in force on the day the deploy records (Effective: {{posted}}); its own test
+        # is test_ap_privacy_beta5.py. The register stays beta-4, dated 14 days after the day the deploy records.
+        assert legal.raw_doc("privacy").split("\n\n")[1].startswith("Effective: {{posted}}. Version: beta-5.")
+        assert legal.raw_doc("processors").split("\n\n")[1].startswith("Effective: {{effective}}. Version: beta-4.")
+        got = {p["name"]: p for p in legal.stamp(today=D)}
+        assert got["processors"]["effective"] == date(2026, 11, 11) and waitlist.is_open(today=D) == (True, D)
+        for name in legal.ORDER:
+            assert "{{" not in (legal.read_doc(name) or ""), name
+        return
     for name in ("privacy", "processors"):
         raw = legal.raw_doc(name)
         assert raw.split("\n\n")[1].startswith("Effective: {{effective}}. Version: beta-4."), name
