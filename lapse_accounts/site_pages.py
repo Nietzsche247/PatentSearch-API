@@ -47,6 +47,11 @@ the line that adds it to Claude Code. MCP_RELEASE becomes 0.7.0, the release the
 lines, the tools and plan mode are those of 0.6.1 and 0.7.0 alike, so PYPI_RELEASES names both: the kit refuses a deploy
 while PyPI's newest patentref-mcp is neither (0.7.0 goes to PyPI on Aaron's go, before or after this release). The token
 table gains 0.7.0's rows (the default mode and the hosted endpoint, measured 2026-12-12).
+
+Release AP (PatentRef 1.34.0) moves the hosted endpoint to patentref-mcp 0.7.1, where search_disclosures reaches the registry
+(0.7.0 sent it to the API's address on the box, which answers /registry/ 404). 0.7.1 has 0.7.0's tools, descriptions,
+instructions and local install lines, so MCP_RELEASE becomes 0.7.1, PYPI_RELEASES names 0.7.0 and 0.7.1 (the kit deploys this
+page, moves the hosted server, and only then puts 0.7.1 on PyPI), and the token rows stay 0.7.0's measurements.
 """
 import json
 import os
@@ -69,8 +74,8 @@ REGISTRY_LISTED = "2026-11-05"   # the day the MCP Registry began to list the se
 MCP_LICENSE = "MIT"              # PyPI's license_expression for 0.4.0, 0.4.1 and 0.5.0
 TOOLS_COUNT = 19                 # the tools of patentref-mcp 0.5.0, 0.6.0 and 0.6.1 in the default mode (15 in 0.4.0 and 0.4.1)
 S1D_TOOLS_FROM = "0.5.0"         # the release of patentref-mcp that adds the four S1-D tools
-MCP_RELEASE = "0.7.0"            # release AO: the release of patentref-mcp the hosted endpoint runs, the newest this page describes
-PYPI_RELEASES = ("0.6.1", "0.7.0")   # release AO: PyPI's newest patentref-mcp may be either while this page is served (their
+MCP_RELEASE = "0.7.1"            # release AP: the release of patentref-mcp the hosted endpoint runs, the newest this page describes
+PYPI_RELEASES = ("0.7.0", "0.7.1")   # release AP: PyPI's newest patentref-mcp may be either while this page is served (their
                                      # local install lines, tools and plan mode are the same); the kit refuses any other
 HOSTED_URL = "https://patentref.io/mcp"
 HOSTED_CLAUDE_CODE = 'claude mcp add --transport http patentref https://patentref.io/mcp --header "X-Api-Key: YOUR_KEY"'

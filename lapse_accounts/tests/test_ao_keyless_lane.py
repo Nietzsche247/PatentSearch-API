@@ -170,7 +170,7 @@ def test_the_agents_page_connects_by_url_with_the_numbers_of_the_config(tmp_path
     h = Client().get("/agents/").content.decode("utf-8")
     v = visible(h)
     assert re.search(r'<h2 id="ag-url-h">Connect by URL</h2>', h)
-    assert ("PatentRef runs patentref-mcp 0.7.0 for everyone at https://patentref.io/mcp over streamable HTTP: an MCP client that "
+    assert (f"PatentRef runs patentref-mcp {site_pages.MCP_RELEASE} for everyone at https://patentref.io/mcp over streamable HTTP: an MCP client that "
             "connects by URL needs no install. Send your key in the X-Api-Key header, or as Authorization: Bearer followed by the "
             "key;") in v
     assert site_pages.HOSTED_CLAUDE_CODE in v

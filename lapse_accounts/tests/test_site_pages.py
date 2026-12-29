@@ -166,9 +166,9 @@ def test_the_agents_page_says_what_the_canvas_says(client):
     # release AH: no PyPI release of its own (the project page names the newest), so the line reads true before 0.5.0 is on
     # PyPI and after; release AK named 0.6.0 and release AM 0.6.1, PyPI's newest when each was built; release AO names the
     # hosted endpoint and the release it runs, 0.7.0, and no PyPI release again (PyPI's newest may be 0.6.1 or 0.7.0: the kit
-    # refuses any other, site_pages.PYPI_RELEASES)
+    # refuses any other, site_pages.PYPI_RELEASES); release AP: 0.7.1
     assert ("Registry: io.github.patentref/patentref-mcp (listed 2026-11-05) · PyPI patentref-mcp · MIT · a local package, and a "
-            "hosted endpoint at https://patentref.io/mcp (patentref-mcp 0.7.0)") in v
+            "hosted endpoint at https://patentref.io/mcp (patentref-mcp 0.7.1)") in v
     assert '<a href="https://pypi.org/project/patentref-mcp/">PyPI patentref-mcp</a>' in h
     assert "0.4.0" not in v and "pypi.org/project/patentref-mcp/0." not in h
     for heading in ("Install", "Tools", "Key rule and limits", "Machine-readable"):

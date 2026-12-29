@@ -190,11 +190,12 @@ def test_the_record_page_holds_its_number_in_the_box():
 def test_the_agents_page_names_0_7_0_its_plan_mode_and_the_tokens(client):
     # release AM: patentref-mcp 0.6.1 where the page named 0.6.0 (0.6.0's plan mode cost 599 tokens, 0.6.1's 623); release AO:
     # 0.7.0, the release the hosted endpoint runs; the plan mode sentence names the release that brought it (0.6.0), and the
-    # registry line no PyPI release (PyPI's newest may be 0.6.1 or 0.7.0 while the page is served)
+    # registry line no PyPI release (PyPI's newest may be 0.6.1 or 0.7.0 while the page is served); release AP: 0.7.1, and
+    # PyPI's newest may be 0.7.0 or 0.7.1
     r = client.get("/agents/")
     h = r.content.decode("utf-8")
     v = visible(h)
-    assert site_pages.MCP_RELEASE == "0.7.0" and site_pages.PLAN_FROM == "0.6.0" and site_pages.PYPI_RELEASES == ("0.6.1", "0.7.0")
+    assert site_pages.MCP_RELEASE == "0.7.1" and site_pages.PLAN_FROM == "0.6.0" and site_pages.PYPI_RELEASES == ("0.7.0", "0.7.1")
     assert "599" not in v and "patentref-mcp (from 0.6.0) has two modes." in v and "PyPI patentref-mcp · MIT" in v
     assert re.search(r'<h2 id="ag-plan-h">Plan mode</h2>', h) and "PATENTREF_MCP_MODE=plan" in v
     rows = re.findall(r'<tr><th scope="row">([^<]+)</th><td class="num">([^<]+)</td><td class="num">([^<]+)</td><td class="num">([^<]+)</td></tr>', h)
