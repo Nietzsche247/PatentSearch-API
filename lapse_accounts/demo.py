@@ -13,9 +13,9 @@ LAPSE_DEMO_PER_HOUR runs a clock hour (default 20) and for everyone together LAP
 per-address limit uses (lapse_accounts.abuse.client_ip). Above either, 429 with Retry-After and a page that points to the free
 key. Every run deletes the demo's counters of windows that are over, so an address is kept at most until the end of its
 hour. The Privacy Policy's paragraph on usage data covers this: "For every API request we record the time, the key prefix,
-the request path and method, the response status, the time the request took, and the client IP address. Purpose: metering
-your monthly allowance, enforcing per-minute and per-address limits, abuse prevention, ..." (docs/legal/privacy.md,
-section 1).
+the request path and method, the response status, the time the request took, the client IP address and the user agent.
+Purpose: metering your monthly allowance, enforcing per-minute and per-address limits, abuse prevention, ..."
+(docs/legal/privacy.md, section 1; beta-5 added the user agent).
 
 No key, and nothing counted against an account. The run calls the API's own view for the example's path in this process,
 with a request built here: GET, the example's q, f, s and o, Accept: application/json, the host and client address the

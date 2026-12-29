@@ -306,7 +306,8 @@ def test_headers_as_the_other_pages(client, examples):
 def test_the_privacy_policy_covers_the_address_count():
     """The per-address count rests on the usage data paragraph of the Privacy Policy (section 1); demo.py quotes it."""
     quote = ("For every API request we record the time, the key prefix, the request path and method, the response status, the "
-             "time the request took, and the client IP address. Purpose: metering your monthly allowance, enforcing per-minute "
+             "time the request took, the client IP address and the user agent. Purpose: metering your monthly allowance, "
+             "enforcing per-minute "
              "and per-address limits, abuse prevention")
     assert " ".join(quote.split()) in " ".join(demo.__doc__.split())
     from lapse_accounts.tests.test_legal_pages import _real_legal_dir
