@@ -296,8 +296,13 @@ def in_force(name, beta, today=None):
     """(True, effective date) when the document served at /docs/legal/<name> is version beta-<beta> or later and its
     effective date (UTC) has come; (False, that date or None) otherwise, also when the file cannot be read. What the
     waitlist and the sign-up source count do is described from Privacy Policy beta-4 on, so they act only once that text
-    is the one in force on this server (wave 4 Q1): posted 14 days ahead, they wait for its date by themselves. A version
-    whose posted date the deploy has not recorded yet is never in force (its effective date stays 14 days ahead)."""
+    is the one in force on this server (wave 4 Q1). The date is the one the served text shows, in either of the two forms
+    posting() fills in: a version posted ahead ("Effective: {{effective}}", beta-4) is in force NOTICE_DAYS after the day
+    the deploy recorded, so the waitlist and the count wait for its date by themselves, and until the deploy has recorded
+    a day its effective date stays NOTICE_DAYS ahead of today, so it is never in force; a version in force on the day it is
+    posted ("Effective: {{posted}}", beta-5) is in force from the day the deploy recorded, and until the deploy has
+    recorded one it shows today, so it is in force on every day it is served (on staging, where the deploy records no day,
+    the date moves with the day)."""
     from datetime import date, datetime, timezone
 
     today = today or datetime.now(timezone.utc).date()
